@@ -68,6 +68,7 @@ class SourceTimestampSensor(PackstationEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_translation_key = "source_timestamp"
+    _unrecorded_attributes = frozenset({"availability_windows"})
 
     def __init__(self, coordinator: PackstationCoordinator) -> None:
         """Initialize the timestamp entity."""
@@ -92,6 +93,8 @@ class SourceTimestampSensor(PackstationEntity, SensorEntity):
             attrs["station_hours"] = {"kind": hours.kind, "weekdays": hours.weekdays}
         if data.collection_times:
             attrs["collection_times"] = data.collection_times
+        if windows := self.coordinator.activity.availability_windows(data.primary_key):
+            attrs["availability_windows"] = windows
         return attrs
 
     async def async_added_to_hass(self) -> None:

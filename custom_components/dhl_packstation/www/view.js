@@ -24,18 +24,18 @@ function updated(station, hass) {
   return `<div class="timestamp">${esc(date ? `${labels.updated}: ${date}` : labels.noTimestamp)}</div>`;
 }
 
-export function singleView(station, config, hass) {
+export function singleView(station, config, hass, preference) {
   const labels = text(hass), state = status(station);
   return `<div class="body">
     ${state === "fresh" ? "" : `<p class="warning" role="status">${esc(labels[state])}</p>`}
     <div class="sizes-header"><h2>${esc(labels.sizes)}</h2><button class="info" data-action="info" aria-label="${esc(labels.info)}">${info}</button></div>
     <div class="grid">${SIZES.map((size) => compartment(station, size, config, labels)).join("")}</div>
-    ${updated(station, hass)}${stationSummary(station, hass, true)}
+    ${updated(station, hass)}${stationSummary(station, hass, true, preference)}
     ${config.show_disclaimer !== false ? `<p class="note">${esc(labels.disclaimer)}</p>` : ""}
   </div>`;
 }
 
-export function overviewView(items, config, hass, expanded = new Set()) {
+export function overviewView(items, config, hass, expanded = new Set(), preferences = new Map()) {
   const labels = text(hass), copy = COPY[language(hass)];
   const favorites = new Set(config.favorite_stations);
   return `<div class="overview">
@@ -70,7 +70,7 @@ export function overviewView(items, config, hass, expanded = new Set()) {
           <div class="station-detail" id="station-${index}" ${open ? "" : "hidden"}>
             <p class="trip-assignment" hidden></p>
             <p class="address">${esc([name, meta.address, [meta.postal_code, meta.city].filter(Boolean).join(" ")].filter(Boolean).join(" · "))}</p>
-            ${updated(station, hass)}${stationSummary(station, hass, false)}
+            ${updated(station, hass)}${stationSummary(station, hass, false, preferences.get(station.id))}
           </div>
         </section>`;
       }).join("")}

@@ -3,7 +3,7 @@ import { styles } from "./styles.js";
 import { chevron, helpDialog, locker, overviewView, singleView } from "./view.js";
 import "./editor.js";
 import "./tools.js";
-import { COPY, fitLabel, packageFit, quickStatus, stationAccess } from "./station-view.js";
+import { COPY, fitLabel, packageFit, quickStatus, stationAccess, windowRows } from "./station-view.js";
 
 class PackstationCard extends HTMLElement {
   constructor() {
@@ -11,10 +11,31 @@ class PackstationCard extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._expanded = true;
     this._expandedStations = new Set();
+    this._patternPreferences = new Map();
     this.shadowRoot.addEventListener("click", (event) => this._click(event));
     this.shadowRoot.addEventListener("toggle", (event) => {
-      if (event.target.tagName === "DETAILS") this._expanded = event.target.open;
+      const details = event.target;
+      if (details.matches(".size-pattern")) {
+        const { patternStation } = details.dataset;
+        this._patternPreferences.set(patternStation, {
+          ...this._patternPreferences.get(patternStation), open: details.open,
+        });
+      } else if (details.matches("ha-card > details")) this._expanded = details.open;
     }, true);
+    this.shadowRoot.addEventListener("change", (event) => {
+      const field = event.target;
+      const panel = field.closest(".size-pattern");
+      if (!panel) return;
+      const key = panel.dataset.patternStation;
+      const preference = {
+        open: panel.open,
+        size: panel.querySelector('select[name="size"]').value,
+        weekday: Number(panel.querySelector('select[name="weekday"]').value),
+      };
+      this._patternPreferences.set(key, preference);
+      const station = this._items.find(item => item.id === key);
+      panel.querySelector(".window-rows").innerHTML = windowRows(station, this._hass, preference);
+    });
   }
 
   static getConfigElement() { return document.createElement("dhl-packstation-card-editor"); }
@@ -75,7 +96,7 @@ class PackstationCard extends HTMLElement {
       const message = !this._hass ? labels.loading : all.length ? labels.missing : labels.empty;
       body = `<p class="empty-message" role="status">${esc(message)}</p>`;
     } else {
-      body = this.overview ? overviewView(this._items, this._config, this._hass, this._expandedStations) : singleView(this._items[0], this._config, this._hass);
+      body = this.overview ? overviewView(this._items, this._config, this._hass, this._expandedStations, this._patternPreferences) : singleView(this._items[0], this._config, this._hass, this._patternPreferences.get(this._items[0].id));
     }
     const title = this._config.title || (this.overview ? labels.overview : labels.free);
     const html = `<style>${styles}</style><ha-card><details open><summary>${locker}<span>${esc(title)}</span>${chevron}</summary>${body}</details>${helpDialog(this._hass)}</ha-card>`;
@@ -85,8 +106,10 @@ class PackstationCard extends HTMLElement {
       return;
     }
     const dialogOpen = this.shadowRoot.querySelector("dialog")?.open;
-    const summaryFocused = this.shadowRoot.activeElement?.tagName === "SUMMARY";
-    const focused = this.shadowRoot.activeElement?.dataset;
+    const previousFocus = this.shadowRoot.activeElement;
+    const patternFocus = previousFocus?.closest(".size-pattern")?.dataset.patternStation;
+    const summaryFocused = previousFocus?.tagName === "SUMMARY";
+    const focused = previousFocus?.dataset;
     this._html = html;
     this.shadowRoot.innerHTML = html;
     const details = this.shadowRoot.querySelector("details");
@@ -101,7 +124,10 @@ class PackstationCard extends HTMLElement {
       this._updateComparison();
     }
     if (dialogOpen) this.shadowRoot.querySelector("dialog").showModal();
-    else if (summaryFocused) this.shadowRoot.querySelector("summary").focus({ preventScroll: true });
+    else if (patternFocus) {
+      const panel = [...this.shadowRoot.querySelectorAll(".size-pattern")].find(node => node.dataset.patternStation === patternFocus);
+      panel?.querySelector(summaryFocused ? "summary" : `select[name="${previousFocus.name}"]`)?.focus({ preventScroll: true });
+    } else if (summaryFocused) this.shadowRoot.querySelector("summary").focus({ preventScroll: true });
     else if (focused?.action) {
       const button = [...this.shadowRoot.querySelectorAll("button")].find((item) => item.dataset.action === focused.action && item.dataset.entity === focused.entity);
       button?.focus({ preventScroll: true });

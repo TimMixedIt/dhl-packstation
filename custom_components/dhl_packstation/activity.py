@@ -2,8 +2,10 @@
 
 import asyncio
 import logging
+import re
 from collections.abc import Callable
-from datetime import datetime, time, timedelta
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
 from urllib.parse import quote
 
 import probatio
@@ -11,7 +13,10 @@ from homeassistant.components import websocket_api
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.storage import Store
@@ -19,10 +24,17 @@ from homeassistant.util import dt as dt_util
 
 from .api import TIME_OF_DAY, PackstationData, valid_primary_key
 from .const import COMPARTMENTS, CONF_PRIMARY_KEY, DOMAIN
-from .history import record_sample, weekday_totals
+from .history import (
+    SizeHistory,
+    record_sample,
+    record_size_sample,
+    size_windows,
+    weekday_totals,
+)
 from .trip import STATION_TIMEZONE, allocate, compartment_summary, scheduled_access
 
 SIGNAL_ALARM_UPDATED = f"{DOMAIN}_alarm_updated"
+DEFAULT_ALARM = "default"
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -108,6 +120,55 @@ async def async_alarm_templates(
     connection.send_result(msg["id"], templates)
 
 
+@dataclass(frozen=True)
+class AlarmMatch:
+    """A claim saved before sending its notification."""
+
+    id: str
+    waiting: dict
+    matched: dict
+    data: PackstationData
+    observed: datetime
+    access: str
+    offset: int | None
+    time: str | None
+
+
+def _alarm_id(value: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", value):
+        raise probatio.Invalid("Use 1 to 48 letters, digits, underscores or hyphens")
+    return value
+
+
+def _alarm_title(value: str) -> str:
+    if value == "":
+        return ""
+    return _template_name(value)
+
+
+@websocket_api.websocket_command(
+    {probatio.Required("type"): f"{DOMAIN}/subscribe_alarms"}
+)
+@websocket_api.require_admin
+@callback
+def async_subscribe_alarms(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Send all searches to an authenticated Home Assistant administrator."""
+    activity: PackstationActivity = hass.data[DOMAIN]
+    identifier = msg["id"]
+
+    @callback
+    def send_alarms() -> None:
+        connection.send_event(identifier, activity.admin_alarm_states)
+
+    connection.subscriptions[identifier] = async_dispatcher_connect(
+        hass, SIGNAL_ALARM_UPDATED, send_alarms
+    )
+    connection.send_result(identifier)
+    send_alarms()
+
+
 class PackstationActivity:
     """Track observations and notify when all requested sizes fit one station."""
 
@@ -115,7 +176,9 @@ class PackstationActivity:
         self.hass = hass
         self.store = Store(hass, 1, f"{DOMAIN}.activity", private=True)
         self.history: dict[str, dict[str, dict[str, int]]] = {}
-        self.alarm: dict = {}
+        self.size_history: dict[str, SizeHistory] = {}
+        self._windows: dict[str, tuple[date, dict]] = {}
+        self.alarms: dict[str, dict] = {}
         self.templates: dict[str, dict[str, dict]] = {}
         self._lock = asyncio.Lock()
         self._cancel_deadline: Callable[[], None] | None = None
@@ -124,7 +187,10 @@ class PackstationActivity:
         """Restore state and expose card and automation actions."""
         data = await self.store.async_load() or {}
         self.history = data.get("history", {})
-        self.alarm = data.get("alarm", {})
+        self.size_history = data.get("size_history", {})
+        self.alarms = data.get("alarms", {})
+        if alarm := data.get("alarm"):
+            self.alarms[DEFAULT_ALARM] = alarm
         self.templates = data.get("templates", {})
         self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._cancel_expiry)
         if not await self._async_expire_if_due():
@@ -134,19 +200,52 @@ class PackstationActivity:
             DOMAIN,
             "start_alarm",
             self._async_start,
-            schema=probatio.Schema(ALARM_FIELDS),
+            schema=probatio.Schema(
+                {
+                    **ALARM_FIELDS,
+                    probatio.Optional("alarm_id", default=DEFAULT_ALARM): _alarm_id,
+                    probatio.Optional("title", default=""): _alarm_title,
+                }
+            ),
         )
-        async_register_admin_service(self.hass, DOMAIN, "stop_alarm", self._async_stop)
+        async_register_admin_service(
+            self.hass,
+            DOMAIN,
+            "stop_alarm",
+            self._async_stop,
+            schema=probatio.Schema(
+                {probatio.Optional("alarm_id", default=DEFAULT_ALARM): _alarm_id}
+            ),
+        )
         if websocket_api.DOMAIN in self.hass.config.components:
             websocket_api.async_register_command(self.hass, async_alarm_templates)
+            websocket_api.async_register_command(self.hass, async_subscribe_alarms)
 
     @callback
     def _snapshot(self) -> dict:
         return {
             "history": self.history,
+            "size_history": self.size_history,
             "alarm": self.alarm,
+            "alarms": {
+                identifier: alarm
+                for identifier, alarm in self.alarms.items()
+                if identifier != DEFAULT_ALARM
+            },
             "templates": self.templates,
         }
+
+    @property
+    def alarm(self) -> dict:
+        """Return the single search used by existing actions and cards."""
+        return self.alarms.get(DEFAULT_ALARM, {})
+
+    @property
+    def admin_alarm_states(self) -> list[dict]:
+        """Include recipients only in the administrator subscription."""
+        return [
+            {"id": identifier, **alarm} for identifier, alarm in self.alarms.items()
+        ]
 
     @property
     def alarm_state(self) -> dict:
@@ -158,19 +257,29 @@ class PackstationActivity:
         today = dt_util.utcnow().astimezone(STATION_TIMEZONE).date()
         return weekday_totals(self.history.get(station, {}), today)
 
+    def availability_windows(self, station: str) -> dict:
+        """Return the compact local projection, refreshed at a new sample or day."""
+        today = dt_util.utcnow().astimezone(STATION_TIMEZONE).date()
+        cached = self._windows.get(station)
+        if cached is None or cached[0] != today:
+            cached = today, size_windows(self.size_history.get(station, {}), today)
+            self._windows[station] = cached
+        return cached[1]
+
     async def async_remove_station(self, station: str) -> None:
         """Drop history when the integration entry is removed."""
         async with self._lock:
             self.history.pop(station, None)
-            if (
-                self.alarm.get("status") == "waiting"
-                and station in self.alarm["stations"]
-            ):
-                self.alarm["stations"] = [
-                    item for item in self.alarm["stations"] if item != station
-                ]
-                if not self.alarm["stations"]:
-                    self.alarm = {}
+            self.size_history.pop(station, None)
+            self._windows.pop(station, None)
+            for identifier, alarm in list(self.alarms.items()):
+                if alarm["status"] != "waiting" or station not in alarm["stations"]:
+                    continue
+                stations = [item for item in alarm["stations"] if item != station]
+                if stations:
+                    alarm["stations"] = stations
+                else:
+                    del self.alarms[identifier]
             await self._async_save_alarm()
 
     def _request_data(self, data: dict) -> tuple[dict, list]:
@@ -219,36 +328,45 @@ class PackstationActivity:
             return list(user.values())
 
     async def _async_start(self, call: ServiceCall) -> None:
+        identifier = call.data["alarm_id"]
+        match = None
         async with self._lock:
             request, configured = self._request_data(call.data)
             await self._async_expire_if_due()
-            if self.alarm.get("status") == "waiting":
+            if self.alarms.get(identifier, {}).get("status") == "waiting":
                 raise HomeAssistantError("Stop the current package alarm first")
-            deadline = _deadline(call.data["expires"], dt_util.utcnow())
-            self.alarm = {"status": "waiting", **request}
+            now = dt_util.utcnow()
+            deadline = _deadline(call.data["expires"], now)
+            alarm = {"status": "waiting", **request}
+            if title := call.data["title"]:
+                alarm["title"] = title
             if deadline:
-                self.alarm["expires_at"] = deadline.isoformat()
-            await self._async_save_alarm()
+                alarm["expires_at"] = deadline.isoformat()
+            self.alarms.pop(identifier, None)
+            self.alarms[identifier] = alarm
             entries = {entry.data[CONF_PRIMARY_KEY]: entry for entry in configured}
             for station_id in request["stations"]:
                 coordinator = getattr(entries[station_id], "runtime_data", None)
-                if (
-                    coordinator is not None
-                    and coordinator.last_update_success
-                    and coordinator.data is not None
-                ):
-                    if await self._async_match(coordinator.data, coordinator.max_age):
+                if coordinator is None or not coordinator.last_update_success:
+                    continue
+                data = coordinator.data
+                if data is not None and data.is_fresh(now, coordinator.max_age):
+                    match = self._claim(identifier, alarm, data, now)
+                    if match is not None:
                         break
+            await self._async_save_alarm()
+        if match is not None:
+            await self._async_deliver(match)
 
-    async def _async_stop(self, _call: ServiceCall) -> None:
+    async def _async_stop(self, call: ServiceCall) -> None:
         async with self._lock:
-            self.alarm = {}
+            self.alarms.pop(call.data["alarm_id"], None)
             await self._async_save_alarm()
 
-    @property
-    def _active_deadline(self) -> datetime | None:
-        stamp = self.alarm.get("expires_at")
-        if self.alarm.get("status") == "waiting" and isinstance(stamp, str):
+    @staticmethod
+    def _alarm_deadline(alarm: dict) -> datetime | None:
+        stamp = alarm.get("expires_at")
+        if alarm.get("status") == "waiting" and isinstance(stamp, str):
             deadline = dt_util.parse_datetime(stamp)
             if deadline is not None and deadline.tzinfo is not None:
                 return deadline
@@ -263,7 +381,12 @@ class PackstationActivity:
     @callback
     def _schedule_deadline(self) -> None:
         self._cancel_expiry()
-        if deadline := self._active_deadline:
+        deadlines = (
+            value
+            for alarm in self.alarms.values()
+            if (value := self._alarm_deadline(alarm)) is not None
+        )
+        if deadline := min(deadlines, default=None):
             self._cancel_deadline = async_track_point_in_utc_time(
                 self.hass, self._async_deadline_reached, deadline
             )
@@ -274,12 +397,22 @@ class PackstationActivity:
                 self._schedule_deadline()
 
     async def _async_expire_if_due(self) -> bool:
-        deadline = self._active_deadline
-        if deadline is None or deadline > dt_util.utcnow():
-            return False
-        self.alarm = {"status": "expired"}
-        await self._async_save_alarm()
-        return True
+        now = dt_util.utcnow()
+        expired = [
+            identifier
+            for identifier, alarm in self.alarms.items()
+            if (deadline := self._alarm_deadline(alarm)) is not None and deadline <= now
+        ]
+        for identifier in expired:
+            alarm = self.alarms.pop(identifier)
+            self.alarms[identifier] = (
+                {"status": "expired"}
+                if identifier == DEFAULT_ALARM
+                else {**alarm, "status": "expired"}
+            )
+        if expired:
+            await self._async_save_alarm()
+        return bool(expired)
 
     async def _async_save_alarm(self) -> None:
         self._schedule_deadline()
@@ -292,28 +425,52 @@ class PackstationActivity:
         if not data.is_fresh(now, max_age):
             return
         async with self._lock:
+            local = data.source_timestamp.astimezone(STATION_TIMEZONE)
+            today = now.astimezone(STATION_TIMEZONE).date()
+            changed = record_size_sample(
+                self.size_history.setdefault(data.primary_key, {}),
+                local,
+                data.compartments,
+                today,
+            )
+            if changed:
+                self._windows.pop(data.primary_key, None)
             if data.total is not None:
-                local = data.source_timestamp.astimezone(STATION_TIMEZONE)
                 record_sample(
                     self.history.setdefault(data.primary_key, {}),
                     local,
                     data.total,
-                    now.astimezone(STATION_TIMEZONE).date(),
+                    today,
                 )
+            if changed or data.total is not None:
                 self.store.async_delay_save(self._snapshot, 30)
-            await self._async_match(data, max_age)
+            await self._async_expire_if_due()
+            match_time = dt_util.utcnow()
+            if not data.is_fresh(match_time, max_age):
+                return
+            matches = [
+                claim
+                for identifier, alarm in list(self.alarms.items())
+                if (claim := self._claim(identifier, alarm, data, match_time))
+                is not None
+            ]
+            if matches:
+                # A restart must not send an already claimed notification a second time.
+                await self._async_save_alarm()
+        if matches:
+            await asyncio.gather(*(self._async_deliver(match) for match in matches))
 
-    async def _async_match(self, data: PackstationData, max_age: timedelta) -> bool:
-        if await self._async_expire_if_due():
-            return False
-        now = dt_util.utcnow()
+    def _claim(
+        self, identifier: str, request: dict, data: PackstationData, now: datetime
+    ) -> AlarmMatch | None:
         if (
-            self.alarm.get("status") != "waiting"
-            or data.primary_key not in self.alarm["stations"]
-            or not data.is_fresh(now, max_age)
+            request.get("status") != "waiting"
+            or data.primary_key not in request["stations"]
         ):
-            return False
-        request = self.alarm
+            return None
+        deadline = self._alarm_deadline(request)
+        if deadline is not None and deadline <= now:
+            return None
         assignments, missing = allocate(
             request["sizes"], data.compartments, request.get("allow_larger", False)
         )
@@ -323,22 +480,29 @@ class PackstationActivity:
             or request.get("require_access", False)
             and access not in ("open", "always")
         ):
-            return False
-        compartments = compartment_summary(assignments)
-        self.alarm = {
+            return None
+        matched = {
             **request,
             "status": "matched",
             "match": data.primary_key,
-            "compartments": compartments,
+            "compartments": compartment_summary(assignments),
         }
-        # Persist the claim before delivery so restart cannot dispatch the same alert twice.
-        await self._async_save_alarm()
+        self.alarms.pop(identifier)
+        self.alarms[identifier] = matched
+        return AlarmMatch(identifier, request, matched, data, now, access, offset, time)
+
+    async def _async_deliver(self, match: AlarmMatch) -> None:
+        data, request, now = match.data, match.waiting, match.observed
+        access, offset, time = match.access, match.offset, match.time
+        compartments = match.matched["compartments"]
         stamp = data.source_timestamp.astimezone(STATION_TIMEZONE).strftime(
             "%d.%m. %H:%M"
         )
         station = data.title
         german = self.hass.config.language.startswith("de")
         title = "Passende Fächer frei" if german else "Matching compartments available"
+        if name := request.get("title"):
+            title = f"{title} · {name}"
         day = (
             now.astimezone(STATION_TIMEZONE).date() + timedelta(days=offset or 0)
         ).strftime("%d.%m.")
@@ -405,7 +569,8 @@ class PackstationActivity:
             )
         except HomeAssistantError:
             _LOGGER.warning("Could not deliver package alarm for %s", data.primary_key)
-            self.alarm = request
-            await self._async_save_alarm()
-            return False
-        return True
+            async with self._lock:
+                if self.alarms.get(match.id) is match.matched:
+                    self.alarms[match.id] = request
+                    if not await self._async_expire_if_due():
+                        await self._async_save_alarm()

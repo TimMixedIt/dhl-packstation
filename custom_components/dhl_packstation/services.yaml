@@ -43,4 +43,14 @@ start_alarm:
     expires:
       selector:
         text:
+    alarm_id:
+      selector:
+        text:
+    title:
+      selector:
+        text:
 stop_alarm:
+  fields:
+    alarm_id:
+      selector:
+        text:

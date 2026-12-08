@@ -118,12 +118,26 @@
         "expires": {
           "name": "Suche beenden",
           "description": "Leer für unbegrenzt. Erlaubt sind 1h, 4h, today (Tagesende) oder eine Uhrzeit heute in Deutschland (HH:MM)."
+        },
+        "alarm_id": {
+          "name": "Alarmkennung",
+          "description": "Gemeinsame Kennung zum Starten und Stoppen dieser Suche. Ohne Angabe wird der bisherige Standardalarm verwendet."
+        },
+        "title": {
+          "name": "Name",
+          "description": "Optionaler Name für die Suche und die Treffermeldung."
         }
       }
     },
     "stop_alarm": {
       "name": "Paketalarm stoppen",
-      "description": "Den aktuellen Paketbedarf löschen."
+      "description": "Den aktuellen Paketbedarf löschen.",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarmkennung",
+          "description": "Gemeinsame Kennung zum Starten und Stoppen dieser Suche. Ohne Angabe wird der bisherige Standardalarm verwendet."
+        }
+      }
     }
   }
 }

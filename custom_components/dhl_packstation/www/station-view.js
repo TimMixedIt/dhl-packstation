@@ -10,6 +10,11 @@ export const COPY = {
     operation: "Bedienung", controls: { display: "Mit Display", app: "Ohne Display · per App", app_and_display: "Mit Display und App" },
     accessHours: "Zugangszeiten", openingHours: "Öffnungszeiten", unknownHours: "Keine Angabe", aroundClock: "Rund um die Uhr", nextDay: "Folgetag",
     collectionTimes: "Briefkastenleerung",
+    timeWindows: "Typische Zeitfenster", windowSize: "Fachgröße", windowDay: "Wochentag",
+    windowMissing: "Für diesen Wochentag liegen noch zu wenige Messungen vor.",
+    windowNone: "In den beobachteten Zeitfenstern waren selten Fächer dieser Größe frei.",
+    windowHelp: "Wie oft mindestens ein Fach frei war. Eigene Messungen der letzten 8 Wochen mit mindestens 3 verschiedenen Tagen je Zeitfenster.",
+    windowSample: (percent, days) => `${percent} % der Messungen · ${days} Tage`,
     shortAge: age => `DHL-Daten ${age} Min. alt`, noFresh: "Keine aktuellen DHL-Daten",
     shortAlways: "Rund um die Uhr zugänglich", shortUntil: time => `Regulär bis ${time} offen`,
     shortFrom: time => `Regulär wieder offen ab ${time}`, shortClosed: "Laut Plan geschlossen",
@@ -27,6 +32,8 @@ export const COPY = {
     alarm: "Paketalarm", map: "Standortkarte", select: "Stationen", notify: "Benachrichtigung",
     tools: "Kartenfunktionen", mapLoading: "Karte wird geladen …", mapError: "Karte konnte nicht geladen werden.",
     searchRunning: "Suche läuft", searchMatched: "Treffer",
+    alarmList: "Paketsuchen", newSearch: "Neue Suche", dismiss: "Eintrag ausblenden",
+    runningCount: count => count === 1 ? "1 aktive Suche" : `${count} aktive Suchen`,
     expired: "Suchzeit abgelaufen", expires: "Suche endet", noDeadline: "Ohne Ablaufzeit",
     oneHour: "In 1 Stunde", fourHours: "In 4 Stunden", endToday: "Heute am Tagesende",
     customTime: "Heute zu einer Uhrzeit", timeInGermany: "Uhrzeit in Deutschland",
@@ -49,6 +56,11 @@ export const COPY = {
     operation: "Operation", controls: { display: "With display", app: "App only · no display", app_and_display: "With display and app" },
     accessHours: "Access hours", openingHours: "Opening hours", unknownHours: "Not reported", aroundClock: "Open 24/7", nextDay: "next day",
     collectionTimes: "Mailbox collection",
+    timeWindows: "Typical time windows", windowSize: "Compartment size", windowDay: "Day of week",
+    windowMissing: "There are too few observations for this day of the week.",
+    windowNone: "No regularly available time windows were observed for this size.",
+    windowHelp: "How often at least one compartment was free. Local observations from the last 8 weeks with at least 3 separate dates per time window.",
+    windowSample: (percent, days) => `${percent}% of observations · ${days} dates`,
     shortAge: age => `DHL data ${age} min old`, noFresh: "No current DHL data",
     shortAlways: "Accessible 24/7", shortUntil: time => `Scheduled open until ${time}`,
     shortFrom: time => `Scheduled to reopen ${time}`, shortClosed: "Closed according to schedule",
@@ -66,6 +78,8 @@ export const COPY = {
     alarm: "Package alarm", map: "Station map", select: "Stations", notify: "Notification",
     tools: "Card actions", mapLoading: "Loading map …", mapError: "The map could not be loaded.",
     searchRunning: "Searching", searchMatched: "Match found",
+    alarmList: "Package searches", newSearch: "New search", dismiss: "Dismiss",
+    runningCount: count => count === 1 ? "1 active search" : `${count} active searches`,
     expired: "Search expired", expires: "Search ends", noDeadline: "No deadline",
     oneHour: "In 1 hour", fourHours: "In 4 hours", endToday: "At the end of today",
     customTime: "At a time today", timeInGermany: "Time in Germany",
@@ -118,7 +132,46 @@ function stationProfile(attributes, dayLabel, labels) {
     ${collection ? `<div class="collection-times"><dt>${esc(labels.collectionTimes)}</dt><dd>${collection}</dd></div>` : ""}</dl>`;
 }
 
-export function stationSummary(station, hass, showLocalTrend) {
+function currentWeekday() {
+  const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Europe/Berlin" })
+    .format(new Date()).toLowerCase();
+  return Math.max(0, WEEKDAYS.indexOf(weekday));
+}
+
+export function windowRows(station, hass, preference) {
+  const labels = COPY[language(hass)];
+  const size = preference?.size ?? "m";
+  const weekday = preference?.weekday ?? currentWeekday();
+  const windows = station.entities.source_timestamp?.attributes?.availability_windows?.[size]?.[weekday];
+  if (!Array.isArray(windows)) return `<p>${esc(labels.windowMissing)}</p>`;
+  if (!windows.length) return `<p>${esc(labels.windowNone)}</p>`;
+  const hour = value => String(value).padStart(2, "0") + ":00";
+  return `<ul>${windows.map(({ start, percent, days }) => `<li><strong>${esc(`${hour(start)}–${hour(start + 2)}`)}</strong><span>${esc(labels.windowSample(percent, days))}</span></li>`).join("")}</ul>`;
+}
+
+function windowPanel(station, hass, preference) {
+  const lang = language(hass), labels = COPY[lang];
+  const size = preference?.size ?? "m";
+  const weekday = preference?.weekday ?? currentWeekday();
+  const dayName = new Intl.DateTimeFormat(lang, { weekday: "long", timeZone: "UTC" });
+  return `<details class="size-pattern" data-pattern-station="${esc(station.id)}" ${preference?.open ? "open" : ""}>
+    <summary>${esc(labels.timeWindows)}<span aria-hidden="true">⌄</span></summary>
+    <div class="pattern-body">
+      <div class="pattern-filters">
+        <label>${esc(labels.windowSize)}<select name="size">
+          ${SIZES.map(value => `<option value="${value}" ${value === size ? "selected" : ""}>${value.toUpperCase()}</option>`).join("")}
+        </select></label>
+        <label>${esc(labels.windowDay)}<select name="weekday">
+          ${WEEKDAYS.map((_, day) => `<option value="${day}" ${day === weekday ? "selected" : ""}>${esc(dayName.format(new Date(Date.UTC(2026, 0, 5 + day))))}</option>`).join("")}
+        </select></label>
+      </div>
+      <div class="window-rows" aria-live="polite">${windowRows(station, hass, preference)}</div>
+      <p class="pattern-help">${esc(labels.windowHelp)}</p>
+    </div>
+  </details>`;
+}
+
+export function stationSummary(station, hass, showLocalTrend, preference) {
   const sensor = station.entities.free_total;
   const labels = COPY[language(hass)];
   const week = sensor?.attributes?.week;
@@ -146,7 +199,7 @@ export function stationSummary(station, hass, showLocalTrend) {
     }).join("");
     weekly = `<section class="week"><h2>${esc(labels.week)}</h2><ul>${cells}</ul><p>${esc(labels.weekInfo)}</p></section>`;
   }
-  return `${sensor ? `<div class="station-summary"><span>${esc(labels.total)} <strong>${esc(total)}</strong></span>${directions(station, hass)}</div>` : ""}${stationProfile(source, dayLabel, labels)}${weekly}`;
+  return `${sensor ? `<div class="station-summary"><span>${esc(labels.total)} <strong>${esc(total)}</strong></span>${directions(station, hass)}</div>` : ""}${stationProfile(source, dayLabel, labels)}${weekly}${windowPanel(station, hass, preference)}`;
 }
 
 export function coordinates(station) {

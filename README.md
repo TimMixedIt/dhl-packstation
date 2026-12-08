@@ -79,7 +79,9 @@ Im Karteneditor markierst du über den Stern deine **Favoriten**. Wenn keiner f�
 
 Über **Neue Vorlage** speicherst du Paketgrößen, Stationen, Empfänger und Suchoptionen für dein Home-Assistant-Konto. Die Vorlage lässt sich per Tipp laden und über **Suche anpassen** ändern. Unter **Suche endet** kannst du eine Dauer, das Tagesende oder eine Uhrzeit für heute in Deutschland wählen. Der Alarm endet dann auch ohne neue DHL-Daten und nach einem Neustart.
 
-Automationen können den Paketalarm mit `dhl_packstation.start_alarm` und `dhl_packstation.stop_alarm` steuern. [Vorschau der Paketsuche mit Beispieldaten](docs/images/package-trip.png)
+Über **Neue Suche** startest du eine weitere Suche, während die erste läuft. Jede Suche hat eigene Stationen, Paketgrößen, Empfänger und optional ein eigenes Ablaufdatum. Im Paketalarm kannst du zwischen den Suchen wechseln und sie einzeln stoppen. Treffer und abgelaufene Suchen bleiben sichtbar, bis du **Eintrag ausblenden** wählst. Die gemeinsamen Suchen werden Home-Assistant-Administratoren angezeigt.
+
+Automationen können den Paketalarm mit `dhl_packstation.start_alarm` und `dhl_packstation.stop_alarm` steuern. Verwende für parallele Suchen eine eigene `alarm_id` je Suche und dieselbe ID beim Stoppen. Ohne `alarm_id` steuern bestehende Automationen weiterhin die Standardsuche. [Vorschau der Paketsuche mit Beispieldaten](docs/images/package-trip.png)
 
 ## Zugangszeiten, Standortkarte und Auslastung
 
@@ -88,6 +90,8 @@ Unter **Bedienung** steht, ob der Automat ein Display hat, per App bedient wird 
 Die **Standortkarte** lädt beim Öffnen. Für ausgewählte Stationen mit Koordinaten zeigt sie die Positionen auf einer gemeinsamen Karte. Die Routenlinks stehen auch in den Stationsdetails.
 
 Die **DHL-Auslastung nach Wochentag** erscheint in beiden Karten, sofern DHL Werte meldet. Bei Stationen ohne DHL-Schätzung zeigt die Einzelkarte einen **Wochentrend** aus bis zu acht Wochen eigener Messungen. Pro Wochentag erscheint ein Wert, sobald mindestens zwei beobachtete Tage vorliegen.
+
+Unter **Typische Zeitfenster** wählst du in der Einzelkarte oder den ausgeklappten Stationsdetails eine Fachgröße und einen Wochentag. Die Karte zeigt bis zu drei zweistündige Fenster, in denen mindestens ein Fach dieser Größe bei rund zwei Dritteln oder mehr der Messungen frei war. Dafür braucht ein Fenster Messungen an mindestens drei passenden Wochentagen innerhalb der letzten acht Wochen. Die Aufzeichnung je Fachgröße beginnt mit dem Update.
 
 ## Fehlersuche und Datenquellen
 

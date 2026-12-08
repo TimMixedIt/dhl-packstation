@@ -118,12 +118,26 @@
         "expires": {
           "name": "End search",
           "description": "Leave blank for no deadline. Use 1h, 4h, today (end of day), or a time today in Germany (HH:MM)."
+        },
+        "alarm_id": {
+          "name": "Alarm ID",
+          "description": "Use the same ID to start and stop this search. Leave blank to use the original default alarm."
+        },
+        "title": {
+          "name": "Name",
+          "description": "Optional name for the search and its notification."
         }
       }
     },
     "stop_alarm": {
       "name": "Stop package alarm",
-      "description": "Clear the current package request."
+      "description": "Clear the current package request.",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarm ID",
+          "description": "Use the same ID to start and stop this search. Leave blank to use the original default alarm."
+        }
+      }
     }
   }
 }

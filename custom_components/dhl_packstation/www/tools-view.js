@@ -15,6 +15,10 @@ export const toolsStyles = `<style>
   .tool-state { font-size:11px; font-weight:500; color:var(--secondary-text-color,#666); }
   .panel { margin-top:8px; padding:12px; border-radius:12px; background:var(--secondary-background-color,#f3f4f6); }
   form { display:grid; gap:12px; }
+  .alarm-queue { display:grid; gap:5px; margin-bottom:12px; }
+  .alarm-queue button { min-height:44px; padding:6px 9px; text-align:start; border:1px solid var(--divider-color,#888); border-radius:8px; background:var(--card-background-color,#fff); cursor:pointer; font-size:12px; overflow-wrap:anywhere; }
+  .alarm-queue button[aria-pressed="true"] { border-color:var(--secondary-text-color,#777); background:var(--secondary-background-color,#e9edf0); }
+  .alarm-queue button small { display:block; margin-top:2px; color:var(--secondary-text-color,#666); }
   .template-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .template-actions button,.template-editor button { min-height:40px; padding:4px 10px; text-align:start; border:1px solid var(--divider-color,#888); border-radius:8px; background:var(--card-background-color,#fff); cursor:pointer; font-size:12px; font-weight:650; overflow-wrap:anywhere; }
   .template-actions button[aria-pressed="true"] { border-color:#997100; background:#fbd443; color:#171717; }
@@ -112,11 +116,33 @@ function deadlineFields(labels, draft) {
   </label></div>`;
 }
 
-export function alarmPanel(labels, { state, requested, matchName, compartments, stations, selected, draft, notifications, templates, chosen, editing, name, deadline, expired, compact }) {
+export function requestedSizes(sizes) {
+  return SIZES.filter(size => sizes?.[size]).map(size => `${sizes[size]}× ${size.toUpperCase()}`).join(" · ");
+}
+
+export function notifierLabel(target, labels) {
+  return target && target !== "none" ? target.replace(/^mobile_app_/, "").replaceAll("_", " ") : labels.inbox;
+}
+
+function alarmQueue(labels, alarms, current) {
+  return `<div class="alarm-queue" role="group" aria-label="${esc(labels.alarmList)}">
+    ${[...alarms].reverse().map(alarm => {
+      const sizes = requestedSizes(alarm.sizes);
+      const name = alarm.title || sizes || labels[alarm.status];
+      return `<button type="button" data-alarm-id="${esc(alarm.id)}" aria-pressed="${alarm.id === current}">
+        <strong>${esc(name)}</strong><small>${esc([labels[alarm.status], alarm.title && sizes,
+          alarm.notifier && notifierLabel(alarm.notifier, labels)].filter(Boolean).join(" · "))}</small></button>`;
+    }).join("")}
+    <button type="button" data-alarm-id="" aria-pressed="${!current}">${esc(labels.newSearch)}</button>
+  </div>`;
+}
+
+export function alarmPanel(labels, { state, requested, matchName, compartments, stations, selected, draft, notifications, templates, chosen, editing, name, deadline, expired, compact, alarms, selectedAlarm, recipient }) {
   const target = draft?.get("notifier");
   const missingTarget = target && target !== "none" && !notifications.includes(target);
-  return `<section id="alarm" class="panel alarm" aria-label="${esc(labels.alarm)}" hidden><form>
-    ${state ? `<p class="alarm-status"><strong>${esc(labels[state])}</strong><span>${esc(requested)}${matchName ? ` · ${esc(matchName)}` : ""}</span>${deadline && state === "waiting" ? `<span>${esc(labels.expires)} · ${esc(deadline)}</span>` : ""}${compartments && compartments !== requested ? `<span>${esc(labels.compartmentMatch(compartments))}</span>` : ""}</p>` : `
+  return `<section id="alarm" class="panel alarm" aria-label="${esc(labels.alarm)}" hidden>
+    ${alarms?.length ? alarmQueue(labels, alarms, selectedAlarm) : ""}<form>
+    ${state ? `<p class="alarm-status"><strong>${esc(labels[state])}</strong><span>${esc(requested)}${matchName ? ` · ${esc(matchName)}` : ""}</span>${deadline && state === "waiting" ? `<span>${esc(labels.expires)} · ${esc(deadline)}</span>` : ""}${recipient ? `<span>${esc(recipient)}</span>` : ""}${compartments && compartments !== requested ? `<span>${esc(labels.compartmentMatch(compartments))}</span>` : ""}</p>` : `
     ${expired ? `<p class="alarm-status" role="status">${esc(labels.expired)}</p>` : ""}
     ${templates ? templateControls(labels, templates, chosen, editing, name) : ""}
     ${compact ? templateSummary(labels, draft, stations, selected) : ""}
@@ -137,7 +163,7 @@ export function alarmPanel(labels, { state, requested, matchName, compartments, 
       ${notifications.map(key => `<option value="${esc(key)}" ${draft?.get("notifier") === key ? "selected" : ""}>${esc(key.slice(11).replaceAll("_", " "))}</option>`).join("")}
     </select></div><p class="hint" id="notify-hint">${esc(labels.notifyHint)}</p></div>
     ${deadlineFields(labels, draft)}</div>`}
-    <button type="submit" class="submit ${state === "waiting" ? "secondary" : ""} ${compact ? "wide" : ""}">${esc(state === "waiting" ? labels.stop : state === "matched" ? labels.reset : labels.start)}</button>
+    <button type="submit" class="submit ${state === "waiting" ? "secondary" : ""} ${compact ? "wide" : ""}">${esc(state === "waiting" ? labels.stop : state === "matched" ? (alarms ? labels.dismiss : labels.reset) : state === "expired" ? labels.dismiss : labels.start)}</button>
     <p class="feedback" role="status"></p>
   </form></section>`;
 }

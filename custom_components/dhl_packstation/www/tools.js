@@ -1,6 +1,6 @@
 import { SIZES, escapeHTML as esc, language, stationName } from "./data.js";
 import { COPY, coordinates, fitLabel, packageFit, stationAccess } from "./station-view.js";
-import { alarmPanel, mapPanel, toolButton, toolsStyles } from "./tools-view.js";
+import { alarmPanel, mapPanel, notifierLabel, requestedSizes, toolButton, toolsStyles } from "./tools-view.js";
 
 class PackstationTools extends HTMLElement {
   constructor() {
@@ -9,6 +9,14 @@ class PackstationTools extends HTMLElement {
     this._templates = [];
     this._templateName = "";
     this.shadowRoot.addEventListener("click", (event) => {
+      const search = event.target.closest("button[data-alarm-id]");
+      if (search) {
+        this._selectedAlarm = search.dataset.alarmId || null;
+        this._render();
+        this.refreshFit();
+        this.dispatchEvent(new Event("packstation-demand"));
+        return;
+      }
       const template = event.target.closest("button[data-template],button[data-template-action]");
       if (template) {
         this._templateClick(template);
@@ -38,6 +46,39 @@ class PackstationTools extends HTMLElement {
     });
   }
 
+  connectedCallback() {
+    if (this._showAlarm) this._subscribeAlarms(this._hass?.connection);
+  }
+
+  disconnectedCallback() {
+    queueMicrotask(() => {
+      if (!this.isConnected) this._subscribeAlarms(null);
+    });
+  }
+
+  _subscribeAlarms(connection) {
+    if (typeof connection?.subscribeMessage !== "function") connection = null;
+    if (this._subscription?.connection === connection || (!connection && !this._subscription)) return;
+    this._subscription?.unsubscribe?.();
+    this._subscription = null;
+    this._parallelAlarms = null;
+    this._selectedAlarm = undefined;
+    if (!connection) return;
+    const subscription = this._subscription = { connection };
+    void connection.subscribeMessage(alarms => {
+      if (this._subscription !== subscription) return;
+      this._parallelAlarms = alarms;
+      this._render();
+      this.refreshFit();
+      this.dispatchEvent(new Event("packstation-demand"));
+    }, { type: "dhl_packstation/subscribe_alarms" }).then(unsubscribe => {
+      if (this._subscription === subscription) subscription.unsubscribe = unsubscribe;
+      else unsubscribe();
+    }).catch(() => {
+      // The older backend still exposes its single search through station sensors.
+    });
+  }
+
   update(hass, stations, all, config) {
     if (this._hass?.user?.id !== hass?.user?.id) {
       this._templates = [];
@@ -56,6 +97,7 @@ class PackstationTools extends HTMLElement {
       && stations.length > 0
       && all.some(item => item.entities.source_timestamp || item.entities.free_total);
     this._showMap = config.show_station_map !== false;
+    this._subscribeAlarms(this._showAlarm ? hass?.connection : null);
     if (this._map) this._map.hass = hass;
     this._render();
     this.refreshFit();
@@ -63,6 +105,7 @@ class PackstationTools extends HTMLElement {
 
   get demand() {
     if (!this._showAlarm) return {};
+    if (this._alarm?.status === "expired") return {};
     if (this._alarm?.sizes) return this._alarm.sizes;
     const form = this.shadowRoot.querySelector("form");
     if (!form) return {};
@@ -228,7 +271,8 @@ class PackstationTools extends HTMLElement {
   async _submit(event) {
     event.preventDefault();
     const labels = COPY[language(this._hass)];
-    const active = ["waiting", "matched"].includes(this._alarm.status);
+    const parallel = Array.isArray(this._parallelAlarms);
+    const active = parallel ? Boolean(this._alarm.id) : ["waiting", "matched"].includes(this._alarm.status);
     const payload = active ? {} : this._request(event.target);
     if (!active && (!payload.stations.length || !SIZES.some(size => payload[size]))) {
       this._feedback(labels.empty);
@@ -244,14 +288,28 @@ class PackstationTools extends HTMLElement {
       this._feedback(labels.templateMissing);
       return;
     }
+    const priorSelection = this._selectedAlarm;
+    if (parallel) {
+      if (active) payload.alarm_id = this._alarm.id;
+      else {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        const id = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+        this._pendingAlarm = id;
+        this._selectedAlarm = id;
+        payload.alarm_id = id;
+        if (this._chosenTemplate) payload.title = this._chosenTemplate;
+      }
+    }
     const button = event.submitter;
     if (button) button.disabled = true;
     try {
       await this._hass.callService("dhl_packstation", active ? "stop_alarm" : "start_alarm", payload);
       this._feedback("");
     } catch {
+      this._selectedAlarm = priorSelection;
       this._feedback(labels.error);
     } finally {
+      this._pendingAlarm = null;
       if (button) button.disabled = false;
     }
   }
@@ -291,8 +349,17 @@ class PackstationTools extends HTMLElement {
 
   _render() {
     const labels = COPY[language(this._hass)];
-    const alarm = this._all.map(({ entities }) => entities.source_timestamp?.attributes?.alarm ?? entities.free_total?.attributes?.alarm);
-    this._alarm = alarm.find(value => value?.status) ?? {};
+    const alarms = this._parallelAlarms;
+    if (alarms) {
+      if (this._selectedAlarm === undefined) {
+        this._selectedAlarm = alarms.find(alarm => alarm.status === "waiting")?.id ?? alarms.at(-1)?.id ?? null;
+      }
+      this._alarm = alarms.find(alarm => alarm.id === this._selectedAlarm) ?? {};
+      if (!this._alarm.id && this._selectedAlarm !== this._pendingAlarm) this._selectedAlarm = null;
+    } else {
+      const alarm = this._all.map(({ entities }) => entities.source_timestamp?.attributes?.alarm ?? entities.free_total?.attributes?.alarm);
+      this._alarm = alarm.find(value => value?.status) ?? {};
+    }
     const mapItems = this._showMap ? this._stations.filter(coordinates) : [];
     const notifications = Object.keys(this._hass?.services?.notify || {}).filter((key) => key.startsWith("mobile_app_")).sort();
     const stations = this._stations.map((item) => [item.id, stationName(item), item.customName || item.meta.city || item.meta.postal_code]);
@@ -302,16 +369,19 @@ class PackstationTools extends HTMLElement {
     const match = this._all.find((item) => item.id === this._alarm.match);
     const matchName = match ? match.customName || stationName(match) : "";
     const signature = JSON.stringify([labels.alarm, this._alarm, matchName, stations, notifications, locations,
-      this._showAlarm, this._showMap, this._hasTemplates, this._templates, this._chosenTemplate, this._editingTemplate, this._templateCompact]);
+      this._showAlarm, this._showMap, this._hasTemplates, this._templates, this._chosenTemplate, this._editingTemplate, this._templateCompact, alarms, this._selectedAlarm]);
     if (signature === this._signature) return;
     this._signature = signature;
     if ((this._activePanel === "alarm" && !this._showAlarm) || (this._activePanel === "map" && !this._showMap)) this._activePanel = null;
     const previous = this.shadowRoot.querySelector("form");
     const draft = previous?.elements.s ? new FormData(previous) : null;
     if (!draft) this._templateCompact = false;
-    const state = ["waiting", "matched"].includes(this._alarm.status) ? this._alarm.status : null;
-    const badge = state && (state === "waiting" ? labels.searchRunning : labels.searchMatched);
-    const requested = SIZES.filter(size => this._alarm.sizes?.[size]).map(size => `${this._alarm.sizes[size]}× ${size.toUpperCase()}`).join(" · ");
+    const state = ["waiting", "matched"].includes(this._alarm.status) || (alarms && this._alarm.status === "expired") ? this._alarm.status : null;
+    const running = alarms?.filter(alarm => alarm.status === "waiting").length;
+    const badge = alarms ? (running ? labels.runningCount(running) : null)
+      : (state && (state === "waiting" ? labels.searchRunning : labels.searchMatched));
+    const requested = requestedSizes(this._alarm.sizes);
+    const recipient = alarms && this._alarm.notifier ? notifierLabel(this._alarm.notifier, labels) : "";
     const focused = this.shadowRoot.activeElement;
     const deadline = this._alarm.expires_at ? new Intl.DateTimeFormat(language(this._hass), {
       timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "short",
@@ -325,7 +395,8 @@ class PackstationTools extends HTMLElement {
       </div>
       ${this._showAlarm ? alarmPanel(labels, { state, requested, matchName, compartments: this._alarm.compartments, stations, selected: this._selected, draft, notifications,
           templates: this._hasTemplates ? this._templates : null, chosen: this._chosenTemplate,
-          editing: this._editingTemplate, name: this._templateName, deadline, expired: this._alarm.status === "expired", compact: this._templateCompact && Boolean(draft) }) : ""}
+          editing: this._editingTemplate, name: this._templateName, deadline, expired: this._alarm.status === "expired", compact: this._templateCompact && Boolean(draft),
+          alarms, selectedAlarm: this._selectedAlarm, recipient }) : ""}
       ${this._showMap ? mapPanel(labels, mapItems, this._hass) : ""}`;
     this._mapEntities = mapItems.map(item => ({ entity: item.entities.free_total.entityId, name: item.customName || stationName(item), label_mode: "state" }));
     if (locations === this._locations && this._map) this.shadowRoot.querySelector(".map-content")?.append(this._map);
@@ -338,7 +409,8 @@ class PackstationTools extends HTMLElement {
         && (element.name !== "station" || element.value === focused.value)
         && element.dataset.panel === focused.dataset.panel
         && element.dataset.template === focused.dataset.template
-        && element.dataset.templateAction === focused.dataset.templateAction);
+        && element.dataset.templateAction === focused.dataset.templateAction
+        && element.dataset.alarmId === focused.dataset.alarmId);
       replacement?.focus({ preventScroll: true });
     }
   }

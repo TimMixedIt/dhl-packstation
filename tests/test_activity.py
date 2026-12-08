@@ -1,5 +1,6 @@
 """Exercise persistent one-shot alarms and the weekly signal."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock
 
@@ -379,3 +380,145 @@ async def test_templates_are_private_persistent_and_editable(
     assert not (await command(save=request, delete="Retouren"))["success"]
     assert not (await command(save={**request, "name": "", "stations": []}))["success"]
     assert (await command(delete="Retouren"))["result"] == []
+
+
+async def test_partial_size_history_is_restored_alongside_existing_totals(
+    hass, entry, mock_dhl, freezer
+):
+    await setup(hass, entry)
+    activity = hass.data[DOMAIN]
+    runtime = entry.runtime_data
+    station = runtime.data
+    beginning = datetime.fromisoformat("2026-11-13T16:00:00+01:00")
+    for weeks in range(3):
+        when = beginning + timedelta(weeks=weeks)
+        freezer.move_to(when)
+        await activity.async_observe(
+            replace(station, source_timestamp=when, compartments={"m": 0, "xl": 1}),
+            runtime.max_age,
+        )
+
+    expected = {"m": {"4": []}, "xl": {"4": [{"start": 16, "percent": 100, "days": 3}]}}
+    assert activity.availability_windows(STATION) == expected
+    assert activity.week(STATION)[4]["days"] == 1
+    await activity.store.async_save(activity._snapshot())
+    restored = PackstationActivity(hass)
+    await restored.async_setup()
+    assert restored.availability_windows(STATION) == expected
+    assert restored.week(STATION) == activity.week(STATION)
+
+
+async def test_named_alarms_match_independently_and_keep_their_recipients(
+    hass, entry, mock_dhl, station, freezer
+):
+    """Match two searches in one observation and stop only the requested search."""
+    calls = [AsyncMock(), AsyncMock()]
+    for label, notify in zip(("abc", "xyz"), calls, strict=True):
+        hass.services.async_register("notify", f"mobile_app_{label}", notify)
+    station["liveStatus"].update(freeCompartmentsM=0, freeCompartmentsXl=0)
+    mock_dhl.clear_requests()
+    mock_dhl.get(DETAIL_URL, json=station)
+    await setup(hass, entry)
+    for label, size in (("abc", "m"), ("xyz", "xl")):
+        await hass.services.async_call(
+            DOMAIN,
+            "start_alarm",
+            {
+                "stations": [STATION],
+                size: 2,
+                "alarm_id": label,
+                "notifier": f"mobile_app_{label}",
+                "title": f"Suche {label}",
+            },
+            blocking=True,
+        )
+    activity = hass.data[DOMAIN]
+    assert activity.alarm_state == {}
+    assert {alarm["id"] for alarm in activity.admin_alarm_states} == {"abc", "xyz"}
+    with pytest.raises(HomeAssistantError, match="Stop the current"):
+        await hass.services.async_call(
+            DOMAIN,
+            "start_alarm",
+            {"stations": [STATION], "m": 10, "alarm_id": "abc"},
+            blocking=True,
+        )
+    await hass.services.async_call(DOMAIN, "stop_alarm", blocking=True)
+    assert len(activity.alarms) == 2
+
+    station["liveStatus"].update(freeCompartmentsM=2, freeCompartmentsXl=2)
+    mock_dhl.clear_requests()
+    mock_dhl.get(DETAIL_URL, json=station)
+    freezer.tick(timedelta(minutes=2))
+    await entry.runtime_data.async_refresh()
+    await entry.runtime_data.async_refresh()
+    for notify, size in zip(calls, ("M", "XL"), strict=True):
+        notify.assert_awaited_once()
+        assert f"2× {size}" in notify.call_args.args[0].data["message"]
+        assert "Suche " in notify.call_args.args[0].data["title"]
+    assert {alarm["status"] for alarm in activity.admin_alarm_states} == {"matched"}
+    await hass.services.async_call(
+        DOMAIN, "stop_alarm", {"alarm_id": "abc"}, blocking=True
+    )
+    assert set(activity.alarms) == {"xyz"}
+
+
+async def test_parallel_expiry_restores_and_leaves_other_search_waiting(
+    hass, entry, mock_dhl, freezer
+):
+    await setup(hass, entry)
+    for identifier, expires in (("fast", "1h"), ("long", "4h"), ("default", "")):
+        await hass.services.async_call(
+            DOMAIN,
+            "start_alarm",
+            {
+                "stations": [STATION],
+                "m": 99,
+                "alarm_id": identifier,
+                "expires": expires,
+            },
+            blocking=True,
+        )
+    restored = PackstationActivity(hass)
+    await restored.async_setup()
+    assert set(restored.alarms) == {"default", "fast", "long"}
+    assert restored.alarm_state["status"] == "waiting"
+    one_hour = datetime.fromisoformat("2026-11-13T01:00:00+00:00")
+    freezer.move_to(one_hour)
+    async_fire_time_changed(hass, one_hour)
+    await hass.async_block_till_done()
+    assert restored.alarms["fast"]["status"] == "expired"
+    assert restored.alarms["long"]["status"] == "waiting"
+    assert restored.alarm_state["status"] == "waiting"
+    await restored.async_remove_station(STATION)
+    assert list(restored.alarms) == ["fast"]
+
+
+async def test_alarm_subscription_exposes_recipients_only_to_admin(
+    hass, entry, mock_dhl, hass_ws_client, hass_read_only_access_token
+):
+    ws = await hass_ws_client(hass)
+    await setup(hass, entry)
+    hass.services.async_register("notify", "mobile_app_test", AsyncMock())
+    await ws.send_json_auto_id({"type": f"{DOMAIN}/subscribe_alarms"})
+    assert (await ws.receive_json())["success"]
+    assert (await ws.receive_json())["event"] == []
+    await hass.services.async_call(
+        DOMAIN,
+        "start_alarm",
+        {
+            "stations": [STATION],
+            "m": 99,
+            "alarm_id": "new-1",
+            "notifier": "mobile_app_test",
+        },
+        blocking=True,
+    )
+    (alarm,) = (await ws.receive_json())["event"]
+    assert alarm["id"] == "new-1"
+    assert alarm["notifier"] == "mobile_app_test"
+    assert (
+        hass.states.get(entity_id(hass, "source_timestamp")).attributes["alarm"] == {}
+    )
+    readonly = await hass_ws_client(hass, access_token=hass_read_only_access_token)
+    await readonly.send_json_auto_id({"type": f"{DOMAIN}/subscribe_alarms"})
+    assert not (await readonly.receive_json())["success"]

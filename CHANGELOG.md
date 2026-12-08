@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0b2
+
+- Show typical time windows by weekday and compartment size using locally recorded availability.
+- Run parallel package searches with independent recipients, station selections and deadlines. Existing alarms and automations continue to use the default search.
+
 ## 0.7.0b1
 
 - Add an optional quick status to the overview for scheduled access, the age of DHL data and the next regular mailbox collection.

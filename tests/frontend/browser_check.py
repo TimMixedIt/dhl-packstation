@@ -77,6 +77,33 @@ async def check_feature_cards(page, artifact_dir):
         "Nächste reguläre Leerung heute 17:00"
         in await post.locator(".station-quick").inner_text()
     )
+    await page.evaluate("""() => {
+        featureHass.states["sensor.renamed_189_source_timestamp"].attributes.availability_windows = {
+            xl: {"4":[{start:16,percent:75,days:4}]}, m: {"4":[]},
+        };
+        multi.hass = featureHass;
+    }""")
+    await post.locator(".station-toggle").click()
+    panel = post.locator(".size-pattern")
+    await panel.locator("summary").click()
+    await panel.get_by_label("Fachgröße").select_option("xl")
+    assert await panel.get_by_text("16:00–18:00").is_visible()
+    assert await panel.get_by_text("75 % der Messungen · 4 Tage").is_visible()
+    await panel.screenshot(path=str(artifact_dir / "typical-windows.png"))
+    await page.evaluate("""() => {
+        featureHass.states["sensor.renamed_189_free_xl"].state = "3";
+        multi.hass = featureHass;
+    }""")
+    assert await panel.get_by_label("Fachgröße").input_value() == "xl"
+    await panel.get_by_label("Wochentag").select_option("5")
+    assert await panel.get_by_text(
+        "Für diesen Wochentag liegen noch zu wenige Messungen vor."
+    ).is_visible()
+    await panel.locator("summary").click()
+    assert (
+        await post.locator(".station-toggle").get_attribute("aria-expanded") == "true"
+    )
+    await post.locator(".station-toggle").click()
     await multi.screenshot(path=str(artifact_dir / "quick-status.png"))
     tools = multi.locator("dhl-packstation-tools")
     await tools.get_by_role("button", name="Paketalarm").click()
@@ -136,6 +163,77 @@ async def check_feature_cards(page, artifact_dir):
             .violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)}))"""
         )
         assert not violations, json.dumps(violations)
+
+
+async def check_parallel_alarms(page, artifact_dir):
+    """The card can start and stop searches independently on the same station."""
+    await page.set_viewport_size({"width": 390, "height": 1150})
+    await page.evaluate("""() => {
+        const hass = makeHass();
+        hass.user = {id:"admin",is_admin:true};
+        Object.assign(hass.services.notify, {mobile_app_other_phone:{}});
+        window.testAlarms = [];
+        window.testAlarmListeners = new Set();
+        const publish = () => window.testAlarmListeners.forEach(fn => fn(structuredClone(window.testAlarms)));
+        hass.connection = {
+            subscribeMessage: async (callback, message) => {
+                if (message.type !== "dhl_packstation/subscribe_alarms") throw new Error(message.type);
+                window.testAlarmListeners.add(callback);
+                publish();
+                return () => window.testAlarmListeners.delete(callback);
+            },
+        };
+        hass.callService = async (domain, action, data) => {
+            if (domain !== "dhl_packstation") throw new Error(domain);
+            if (action === "start_alarm") {
+                const {s,m,l,xl,alarm_id,notifier,expires,stations} = data;
+                window.testAlarms.push({id:alarm_id,status:"waiting",sizes:{s,m,l,xl},notifier,expires,stations});
+            } else window.testAlarms = window.testAlarms.filter(alarm => alarm.id !== data.alarm_id);
+            publish();
+        };
+        multi.hass = hass;
+    }""")
+    multi = page.locator("dhl-packstation-overview-card")
+    tools = multi.locator("dhl-packstation-tools")
+    await tools.get_by_role("button", name="Paketalarm").click()
+    await tools.locator('input[name="xl"]').fill("3")
+    await tools.locator('select[name="notifier"]').select_option(
+        "mobile_app_test_phone"
+    )
+    await tools.get_by_role("button", name="Suche starten").click()
+    one = tools.get_by_role("button", name="3× XL", exact=False)
+    await one.wait_for()
+    await tools.get_by_role("button", name="Neue Suche", exact=True).click()
+    await tools.locator('input[name="m"]').fill("2")
+    await tools.locator('select[name="notifier"]').select_option(
+        "mobile_app_other_phone"
+    )
+    await tools.locator('select[name="expiry_mode"]').select_option("4h")
+    await tools.get_by_role("button", name="Suche starten").click()
+    two = tools.get_by_role("button", name="2× M", exact=False)
+    await two.wait_for()
+    assert await one.is_visible()
+    assert await tools.get_by_text("2 aktive Suchen").is_visible()
+    assert await page.evaluate(
+        "testAlarms.map(a=>[a.sizes.xl,a.sizes.m,a.notifier])"
+    ) == [
+        [3, 0, "mobile_app_test_phone"],
+        [0, 2, "mobile_app_other_phone"],
+    ]
+    assert await page.evaluate("testAlarms[1].expires") == "4h"
+    await one.click()
+    assert await one.get_attribute("aria-pressed") == "true"
+    assert await two.get_attribute("aria-pressed") == "false"
+    await tools.locator("#alarm").screenshot(
+        path=str(artifact_dir / "parallel-alarms.png")
+    )
+    await tools.get_by_role("button", name="Suche stoppen").click()
+    await one.wait_for(state="detached")
+    assert await two.is_visible()
+    await two.click()
+    assert await tools.get_by_role("button", name="Suche stoppen").is_visible()
+    await page.evaluate("multi.remove()")
+    await page.wait_for_function("window.testAlarmListeners.size === 0")
 
 
 async def main():
@@ -237,15 +335,15 @@ async def main():
             await page.locator("main").evaluate("el => el.style.maxWidth = '360px'")
             await single.screenshot(path=str(artifact_dir / "single-narrow.png"))
             await page.locator("main").evaluate("el => el.style.maxWidth = '600px'")
-            await single.locator("summary").focus()
+            accordion = single.locator("ha-card > details")
+            heading = accordion.locator(":scope > summary")
+            await heading.focus()
             await page.keyboard.press("Enter")
-            assert not await single.locator("details").get_attribute("open") == ""
+            assert not await accordion.get_attribute("open") == ""
             await page.evaluate("single.hass = {...demoHass}")
-            assert await single.locator("summary").evaluate(
-                "el => el === el.getRootNode().activeElement"
-            )
+            assert await heading.evaluate("el => el === el.getRootNode().activeElement")
             await page.keyboard.press("Enter")
-            assert await single.locator("details").get_attribute("open") == ""
+            assert await accordion.get_attribute("open") == ""
             await single.locator('[data-action="info"]').click()
             assert await single.locator("dialog").evaluate("el => el.open")
             await page.keyboard.press("Escape")
@@ -740,7 +838,17 @@ async def main():
             await feature_page.evaluate("window.ready")
             await check_feature_cards(feature_page, artifact_dir)
             checks.append(
-                "favorite editor, alternatives, status, saved templates and alarm expiry"
+                "favorite editor, alternatives, status, typical time windows, saved templates and alarm expiry"
+            )
+            parallel_page = await browser.new_page()
+            parallel_page.on("pageerror", lambda error: errors.append(str(error)))
+            await parallel_page.goto(
+                f"http://127.0.0.1:{server.server_port}/tests/frontend/preview.html"
+            )
+            await parallel_page.evaluate("window.ready")
+            await check_parallel_alarms(parallel_page, artifact_dir)
+            checks.append(
+                "parallel package alarms, independent notifications and stopping one search"
             )
             assert not errors, errors
             await browser.close()
