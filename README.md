@@ -67,7 +67,9 @@ Für die Einzelkarte nutzt du `type: custom:dhl-packstation-card` und `station` 
 
 Im Editor der Mehrstationskarte kannst du unter **Stationen auswählen** über das Stiftsymbol eigene Anzeigenamen eintragen. Sie gelten nur für diese Karte. Leere Felder verwenden weiterhin den DHL-Standortnamen oder den Ort.
 
-Im Karteneditor markierst du über den Stern deine **Favoriten**. Wenn keiner für den eingegebenen Bedarf passt, kannst du passende Alternativen aus der Stationsauswahl der Karte einblenden. Die Stationsauswahl im Alarm entscheidet, welche Stationen überwacht werden.
+Unter **Spalten** kannst du S, M, L, XL und **Gesamt** einzeln einblenden und sortieren. Im Abschnitt **Unter dem Stationsnamen** wählst du Zugangszeiten, nächste Briefkastenleerung und den DHL-Datenstand als Uhrzeit oder relative Angabe. **Kartenkopf** enthält separate Schalter für Überschrift und Einklappen.
+
+Im Karteneditor markierst du deine **Favoriten**. Der Stern in der Kartenübersicht schaltet den Filter ein und aus. Wenn kein Favorit für den Bedarf passt, kannst du passende Alternativen einblenden. Der Trefferzähler erfasst alle geprüften Stationen und nennt ausgeblendete Treffer. Die Stationsauswahl im Alarm entscheidet, welche Stationen überwacht werden. Für zwei ansonsten gleich konfigurierte Karten kannst du den Filter in YAML mit je einem eigenen `favorites_filter_key` getrennt speichern.
 
 ## Paketalarm und Stationsvergleich
 
@@ -75,13 +77,13 @@ Im Karteneditor markierst du über den Stern deine **Favoriten**. Wenn keiner f�
 2. Optional kannst du **Größere Fächer erlauben**. Für jedes Paket wird höchstens ein freies Fach zugeordnet. Mit **Nur während der Zugangszeit melden** wartet die Suche zusätzlich auf ein bekanntes Zugangsfenster laut Wochenplan. Beide Optionen sind standardmäßig aus.
 3. Wähle die Stationen und das Benachrichtigungsziel. **HA-Glocke (ohne Push)** legt eine Meldung in Home Assistant ab. Für Push wählst du ein Gerät mit der Home-Assistant-App.
 4. Drücke **Suche starten**. Sobald eine ausgewählte Station passende und frische Fachzahlen meldet, bekommst du einmal eine Meldung. Ein Treffer kann sofort vorliegen. Die Suche übersteht einen Neustart. Mit **Suche stoppen** brichst du sie ab.
-5. Der Treffer nennt die zugeordneten Fächer. Bei vorhandenen Koordinaten führen die Routenbuttons in der Push-Nachricht direkt zu **Apple Karten** oder **Google Maps**.
+5. Der Treffer nennt die zugeordneten Fächer. Bei vorhandenen Koordinaten verwendet der Alarm die bei Suchbeginn unter **Funktionen → Navigation** gewählten Anbieter. Du kannst **Apple Karten**, **Google Maps** und **OpenStreetMap** einzeln auswählen oder alle Routenlinks ausblenden.
 
 Über **Neue Vorlage** speicherst du Paketgrößen, Stationen, Empfänger und Suchoptionen für dein Home-Assistant-Konto. Die Vorlage lässt sich per Tipp laden und über **Suche anpassen** ändern. Unter **Suche endet** kannst du eine Dauer, das Tagesende oder eine Uhrzeit für heute in Deutschland wählen. Der Alarm endet dann auch ohne neue DHL-Daten und nach einem Neustart.
 
 Über **Neue Suche** startest du eine weitere Suche, während die erste läuft. Jede Suche hat eigene Stationen, Paketgrößen, Empfänger und optional ein eigenes Ablaufdatum. Im Paketalarm kannst du zwischen den Suchen wechseln und sie einzeln stoppen. Treffer und abgelaufene Suchen bleiben sichtbar, bis du **Eintrag ausblenden** wählst. Die gemeinsamen Suchen werden Home-Assistant-Administratoren angezeigt.
 
-Automationen können den Paketalarm mit `dhl_packstation.start_alarm` und `dhl_packstation.stop_alarm` steuern. Verwende für parallele Suchen eine eigene `alarm_id` je Suche und dieselbe ID beim Stoppen. Ohne `alarm_id` steuern bestehende Automationen weiterhin die Standardsuche. [Vorschau der Paketsuche mit Beispieldaten](docs/images/package-trip.png)
+Automationen können den Paketalarm mit `dhl_packstation.start_alarm` und `dhl_packstation.stop_alarm` steuern. Verwende für parallele Suchen eine eigene `alarm_id` je Suche und dieselbe ID beim Stoppen. Ohne `alarm_id` steuern bestehende Automationen weiterhin die Standardsuche. Mit `navigation` kannst du eine Liste aus `apple`, `google` und `osm` übergeben. Ohne Angabe verwendet die Aktion Apple Karten und Google Maps. [Vorschau der Paketsuche mit Beispieldaten](docs/images/package-trip.png)
 
 ## Zugangszeiten, Standortkarte und Auslastung
 

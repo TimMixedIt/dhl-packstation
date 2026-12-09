@@ -123,6 +123,10 @@
           "name": "Alarm ID",
           "description": "Use the same ID to start and stop this search. Leave blank to use the original default alarm."
         },
+        "navigation": {
+          "name": "Directions",
+          "description": "Mapping apps for the match notification. Defaults to Apple Maps and Google Maps."
+        },
         "title": {
           "name": "Name",
           "description": "Optional name for the search and its notification."

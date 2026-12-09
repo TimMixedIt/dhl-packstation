@@ -61,14 +61,14 @@ async def check_feature_cards(page, artifact_dir):
     multi = page.locator("dhl-packstation-overview-card")
     editor = page.locator("#editor dhl-packstation-card-editor")
     favorite = editor.get_by_role(
-        "button", name="Favorit: Packstation 182", exact=False
+        "checkbox", name="Favorit: Packstation 182", exact=False
     )
-    await favorite.click()
-    assert await favorite.get_attribute("aria-pressed") == "true"
+    await favorite.check()
+    assert await favorite.is_checked()
     await editor.get_by_role("switch", name="Kurzstatus anzeigen").check()
     assert (
         await multi.locator(".station").first.get_attribute("aria-label")
-        == "Packstation 182"
+        == "Poststation 189 · Postbank"
     )
     post = multi.get_by_role(
         "region", name="Poststation 189 · Postbank", include_hidden=True
@@ -104,6 +104,10 @@ async def check_feature_cards(page, artifact_dir):
         await post.locator(".station-toggle").get_attribute("aria-expanded") == "true"
     )
     await post.locator(".station-toggle").click()
+    await page.evaluate("""() => {
+        featureHass.states["sensor.renamed_189_free_xl"].state = "1";
+        multi.hass = featureHass;
+    }""")
     await multi.screenshot(path=str(artifact_dir / "quick-status.png"))
     tools = multi.locator("dhl-packstation-tools")
     await tools.get_by_role("button", name="Paketalarm").click()
@@ -114,15 +118,44 @@ async def check_feature_cards(page, artifact_dir):
     )
     await tools.locator('select[name="expiry_mode"]').select_option("custom")
     await tools.locator('input[name="expiry_time"]').fill("21:00")
-    alternatives = multi.get_by_role("button", name="1 passende Alternative")
+    alternatives = multi.locator(".alternatives-button")
+    assert not await alternatives.is_visible()
+    await multi.get_by_role("button", name="Nur Favoriten").click()
     assert await alternatives.is_visible()
     assert not await post.is_visible()
+    result = multi.locator(".compare-result")
+    assert await result.inner_text() == (
+        "1 von 3 Stationen passen · 1 durch Favoritenfilter ausgeblendet"
+    )
+    unavailable = multi.locator(
+        ".station", has=page.locator('.station-toggle[data-entity="1-35460101"]')
+    )
+    assert await unavailable.is_visible()
+    assert await unavailable.locator(".compare-label").inner_text() == "Daten fehlen"
     await alternatives.click()
     assert await alternatives.get_attribute("aria-expanded") == "true"
     assert await post.is_visible()
+    assert await result.inner_text() == "1 von 3 Stationen passen"
+    assert (
+        await post.locator(".station-quick").inner_text()
+        == "Nächste reguläre Leerung heute 17:00"
+    )
+    await page.evaluate("""() => {
+        delete featureHass.states["sensor.renamed_189_source_timestamp"].attributes.collection_times;
+        multi.hass = featureHass;
+    }""")
+    assert (
+        await post.locator(".compare-label").inner_text() == "Passt · Zugang bis 21:00"
+    )
+    assert await post.locator(".station-quick").is_hidden()
     await multi.locator(".compare").screenshot(
         path=str(artifact_dir / "alternatives.png")
     )
+    await tools.locator('input[name="xl"]').fill("2")
+    assert await alternatives.is_hidden()
+    assert await post.is_visible()
+    assert await post.locator(".compare-label").inner_text() == "1× XL fehlt"
+    await tools.locator('input[name="xl"]').fill("0")
     await tools.get_by_role("button", name="Neue Vorlage").click()
     await tools.get_by_role("textbox", name="Vorlagenname").fill("Retouren <West>")
     await tools.get_by_role("button", name="Vorlage speichern").click()
@@ -186,11 +219,12 @@ async def check_parallel_alarms(page, artifact_dir):
         hass.callService = async (domain, action, data) => {
             if (domain !== "dhl_packstation") throw new Error(domain);
             if (action === "start_alarm") {
-                const {s,m,l,xl,alarm_id,notifier,expires,stations} = data;
-                window.testAlarms.push({id:alarm_id,status:"waiting",sizes:{s,m,l,xl},notifier,expires,stations});
+                const {s,m,l,xl,alarm_id,notifier,expires,stations,navigation} = data;
+                window.testAlarms.push({id:alarm_id,status:"waiting",sizes:{s,m,l,xl},notifier,expires,stations,navigation});
             } else window.testAlarms = window.testAlarms.filter(alarm => alarm.id !== data.alarm_id);
             publish();
         };
+        multi.setConfig({...multi._config, navigation:["osm"]});
         multi.hass = hass;
     }""")
     multi = page.locator("dhl-packstation-overview-card")
@@ -203,6 +237,7 @@ async def check_parallel_alarms(page, artifact_dir):
     await tools.get_by_role("button", name="Suche starten").click()
     one = tools.get_by_role("button", name="3× XL", exact=False)
     await one.wait_for()
+    await page.evaluate("multi.setConfig({...multi._config, navigation:[]})")
     await tools.get_by_role("button", name="Neue Suche", exact=True).click()
     await tools.locator('input[name="m"]').fill("2")
     await tools.locator('select[name="notifier"]').select_option(
@@ -221,6 +256,7 @@ async def check_parallel_alarms(page, artifact_dir):
         [0, 2, "mobile_app_other_phone"],
     ]
     assert await page.evaluate("testAlarms[1].expires") == "4h"
+    assert await page.evaluate("testAlarms.map(a => a.navigation)") == [["osm"], []]
     await one.click()
     assert await one.get_attribute("aria-pressed") == "true"
     assert await two.get_attribute("aria-pressed") == "false"
@@ -260,6 +296,7 @@ async def main():
                 f"http://127.0.0.1:{server.server_port}/tests/frontend/preview.html"
             )
             await page.evaluate("window.ready")
+            await page.clock.set_fixed_time(datetime(2026, 12, 9, 14, tzinfo=UTC))
             single = page.locator("dhl-packstation-card")
             multi = page.locator("dhl-packstation-overview-card")
             assert await single.locator(".tile").count() == 4
@@ -444,13 +481,208 @@ async def main():
             assert await multi.locator(".note").count() == 0
             await notice.check()
             assert await multi.locator(".note").count() == 1
+            columns = multi.locator(".compare-head span")
+            assert await columns.all_text_contents() == ["Station", "S", "M", "L", "XL"]
+            await editor.locator('input[name="show_size_s"]').uncheck()
+            await editor.locator('input[name="show_total"]').check()
+            assert await columns.all_text_contents() == [
+                "Station",
+                "M",
+                "L",
+                "XL",
+                "Gesamt",
+            ]
+            assert await multi.locator(".total-metric").all_text_contents() == [
+                "3",
+                "29",
+            ]
+            total_up = editor.get_by_role(
+                "button", name="Nach oben verschieben: Gesamt", exact=True
+            )
+            for _ in range(4):
+                await total_up.click()
+            assert await columns.all_text_contents() == [
+                "Station",
+                "Gesamt",
+                "M",
+                "L",
+                "XL",
+            ]
+            assert (
+                await multi.locator(".station")
+                .last.locator(".metric")
+                .first.inner_text()
+                == "29"
+            )
+            assert await page.evaluate("window.edited.column_order") == [
+                "total",
+                "s",
+                "m",
+                "l",
+                "xl",
+            ]
+            await page.evaluate("editor.setConfig(structuredClone(window.edited))")
+            assert await total_up.get_attribute("aria-disabled") == "true"
+            assert await multi.locator(".station-toggle").last.evaluate("""button => {
+                const center = el => {
+                    const rect = el.getBoundingClientRect();
+                    return rect.top + rect.height / 2;
+                };
+                return Math.abs(center(button) - center(button.querySelector(".station-name"))) < 1;
+            }""")
+            await page.evaluate("""() => {
+                const hass = makeHass();
+                for (const [id, state] of Object.entries(hass.states)) {
+                    if (id.startsWith("sensor.renamed_189_")) state.attributes.location_type = "POSTSTATION";
+                }
+                hass.states["sensor.renamed_189_source_timestamp"].attributes.collection_times = {mon: ["08:00"]};
+                multi.hass = hass;
+            }""")
+            assert not await multi.locator(".overview-schedule").count()
+            await editor.locator('input[name="show_access_hours"]').check()
+            await editor.locator('input[name="show_collection_times"]').check()
+            update_display = editor.locator('select[name="update_display"]')
+            await update_display.select_option("absolute")
+            await page.evaluate(
+                "multi._updateSchedules(new Date('2026-11-16T07:30:00+01:00'))"
+            )
+            schedule = await multi.locator(".station-toggle").last.inner_text()
+            assert "Jetzt zugänglich · bis 21:00" in schedule
+            assert "Briefkastenleerung: heute, 08:00" in schedule
+            assert "Zuletzt aktualisiert:" in schedule
+            assert await multi.locator(".overview-schedule").count() == 5
+            assert await multi.evaluate("""card => {
+                const button = card.shadowRoot.querySelector(".station:last-child .station-toggle");
+                button.click();
+                card._updateSchedules(new Date("2026-11-15T10:00:00+01:00"));
+                return button.isConnected && button.getAttribute("aria-expanded") === "true"
+                    && button.querySelector(".overview-collection").textContent === "Briefkastenleerung: morgen, 08:00";
+            }""")
+            await multi.locator(".station-toggle").last.click()
+            await editor.locator('input[name="show_access_hours"]').uncheck()
+            await editor.locator('input[name="show_collection_times"]').uncheck()
+            await update_display.select_option("relative")
+            await page.evaluate("""() => {
+                const hass = makeHass();
+                hass.states["sensor.renamed_189_source_timestamp"].state = "2026-11-16T07:12:00+01:00";
+                multi.hass = hass;
+                multi._updateSchedules(new Date("2026-11-16T07:30:00+01:00"));
+            }""")
+            assert (
+                "vor 18" in await multi.locator(".overview-relative").last.inner_text()
+            )
+            assert await multi.locator(
+                ".overview-relative .update-clock"
+            ).last.is_visible()
+            await page.evaluate("""() => {
+                const hass = makeHass();
+                hass.states["sensor.renamed_189_stale_data"].state = "on";
+                multi.hass = hass;
+            }""")
+            assert (
+                await multi.locator(".overview-relative").last.inner_text()
+                == "Daten veraltet"
+            )
+            await update_display.select_option("off")
+            await page.evaluate("multi.hass = makeHass()")
+            favorite = editor.locator('input[name="favorites"][value="1-67141189"]')
+            await favorite.check()
+            filter_button = multi.locator(".station-column-head").get_by_role(
+                "button", name="Nur Favoriten"
+            )
+            await filter_button.click()
+            assert await multi.locator(".station:visible").count() == 1
+            await page.evaluate("multi.hass = makeHass()")
+            assert await filter_button.get_attribute("aria-pressed") == "true"
+            favorite_state_after_recreate = """(overrides = {}) => {
+                const card = document.createElement("dhl-packstation-overview-card");
+                card.setConfig({...structuredClone(window.edited), ...overrides});
+                card.hass = makeHass();
+                return {
+                    pressed: card.shadowRoot.querySelector(".favorite-filter").getAttribute("aria-pressed"),
+                    visible: card.shadowRoot.querySelectorAll(".station:not([hidden])").length,
+                };
+            }"""
+            assert await page.evaluate(favorite_state_after_recreate) == {
+                "pressed": "true",
+                "visible": 1,
+            }
+            for overrides in (
+                {"show_title": False},
+                {"favorites_filter_key": "second"},
+            ):
+                assert await page.evaluate(
+                    favorite_state_after_recreate, overrides
+                ) == {
+                    "pressed": "false",
+                    "visible": 2,
+                }
+            await multi.locator(".station:visible .station-toggle").click()
+            google = editor.get_by_role("checkbox", name="Google Maps")
+            apple = editor.get_by_role("checkbox", name="Apple Karten")
+            osm_option = editor.get_by_role("checkbox", name="OpenStreetMap")
+            await apple.uncheck()
+            assert await multi.locator(
+                ".station:visible .directions a"
+            ).all_text_contents() == ["Google Maps"]
+            await osm_option.check()
+            assert await multi.locator(
+                ".station:visible .directions a"
+            ).all_text_contents() == ["Google Maps", "OpenStreetMap"]
+            osm = multi.locator(".station:visible").get_by_role(
+                "link", name="OpenStreetMap", exact=False
+            )
+            assert (await osm.get_attribute("href")).startswith(
+                "https://www.openstreetmap.org/directions?to="
+            )
+            await google.uncheck()
+            await osm_option.uncheck()
+            assert await multi.locator(".station-detail .directions").count() == 0
+            await apple.check()
+            await google.check()
+            await multi.locator(".station:visible .station-toggle").click()
+            await filter_button.click()
+            assert await multi.locator(".station:visible").count() == 2
+            assert await page.evaluate(favorite_state_after_recreate) == {
+                "pressed": "false",
+                "visible": 2,
+            }
+            await favorite.uncheck()
+            assert await filter_button.count() == 0
+
+            title_toggle = editor.locator('input[name="show_title"]')
+            collapse_toggle = editor.locator('input[name="collapsible"]')
+            await title_toggle.uncheck()
+            await multi.locator("summary.icon-only").click()
+            assert not await multi.locator(".compare").is_visible()
+            await collapse_toggle.uncheck()
+            assert (
+                await multi.locator(
+                    "ha-card > .card-disclosure, ha-card > .card-heading"
+                ).count()
+                == 0
+            )
+            assert await multi.locator(".compare").is_visible()
+            await title_toggle.check()
+            assert await multi.locator(".card-heading").is_visible()
+            await collapse_toggle.check()
+            await multi.locator(".card-disclosure > summary").click()
+            assert await multi.locator(".compare").is_visible()
+            assert (
+                await multi.locator(".station-toggle").last.get_attribute(
+                    "aria-expanded"
+                )
+                == "false"
+            )
+            await editor.locator('input[name="show_total"]').uncheck()
+            await editor.locator('input[name="show_size_s"]').check()
             up = editor.get_by_role(
                 "button", name="Nach oben verschieben: Packstation 189", exact=False
             )
             assert await up.evaluate("""button => {
                 const buttons = [...button.closest('.station-option').querySelectorAll('button')];
                 const reference = button.getBoundingClientRect();
-                return buttons.length === 4 && buttons.every(control => {
+                return buttons.length === 3 && buttons.every(control => {
                     const box = control.getBoundingClientRect();
                     const icon = control.querySelector('svg')?.getBoundingClientRect() ?? box;
                     return box.width === reference.width && box.height === reference.height
@@ -583,6 +815,20 @@ async def main():
             await details.click()
             assert await details.get_attribute("aria-expanded") == "true"
             assert await details.evaluate(chevron_centered)
+            assert await multi.evaluate("""card => {
+                const toggle = card.shadowRoot.querySelector('.station-toggle[aria-expanded="true"]');
+                const detail = card.shadowRoot.getElementById(toggle.getAttribute("aria-controls"));
+                card.hass = { ...card._hass };
+                return toggle.isConnected && detail.isConnected && !detail.hidden;
+            }""")
+            await multi.evaluate("""card => {
+                card.setConfig({ ...card._config, title: "Test", type: "custom:dhl-packstation-overview-card" });
+            }""")
+            assert await details.get_attribute("aria-expanded") == "true"
+            assert await station_row.locator(".station-detail").is_visible()
+            await multi.evaluate(
+                """card => card.setConfig({ ...card._config, title: "" })"""
+            )
             assert "Mo–Sa" in await station_row.locator(".station-profile").inner_text()
             await station_row.locator(".station-detail").screenshot(
                 path=str(artifact_dir / "station-access.png")
@@ -640,15 +886,30 @@ async def main():
             )
             compare_labels = await multi.locator(".compare-label").all_text_contents()
             assert compare_labels[0].startswith("Passt · Zugang")
-            assert compare_labels[1:] == ["Fehlt 1× S", "Daten fehlen"]
+            assert compare_labels[1:] == ["1× S fehlt", "Daten fehlen"]
+            assert await tools.locator('input[name="m"]').evaluate(
+                "el => el === el.getRootNode().activeElement"
+            )
+            access_switch = editor.locator('input[name="show_access_hours"]')
+            await access_switch.check()
+            assert await multi.locator(".compare-label").first.inner_text() == "Passt"
+            assert (
+                await app_row.locator(".overview-access.positive").inner_text()
+                == "Zugang rund um die Uhr"
+            )
+            await access_switch.uncheck()
             assert await tools.locator(".station-fit").all_text_contents() == [
                 "Passt",
                 "Fehlt 1× S",
                 "Daten fehlen",
             ]
-            assert await tools.locator('input[name="m"]').evaluate(
-                "el => el === el.getRootNode().activeElement"
+            skipped_station = tools.locator('input[name="station"]').nth(1)
+            await skipped_station.uncheck()
+            assert (
+                await multi.locator(".compare-label").nth(1).inner_text()
+                == "Daten fehlen"
             )
+            await skipped_station.check()
             assert (
                 await tools.locator('option[value="none"]').inner_text()
                 == "HA-Glocke (ohne Push)"
@@ -709,6 +970,7 @@ async def main():
                     "xl": 0,
                     "stations": ["1-67141189", "1-33104182", "1-35460101"],
                     "notifier": "mobile_app_test_phone",
+                    "navigation": ["apple", "google"],
                 },
             }, call
             await page.evaluate("""() => {
@@ -736,8 +998,8 @@ async def main():
                 == "Packstation 182"
             )
             assert (
-                "Zugang rund um die Uhr"
-                in await multi.locator(".compare-label").first.inner_text()
+                await multi.locator(".compare-label").first.inner_text()
+                == "Passt · Zugang rund um die Uhr"
             )
             assert (
                 await multi.locator(".compare-result").inner_text()
@@ -747,6 +1009,11 @@ async def main():
                 "Fächer passen · Zugang ab"
                 in await station_row.locator(".compare-label").inner_text()
             )
+            assert await station_row.locator(".closed-access").is_visible()
+            await access_switch.check()
+            assert await station_row.locator(".overview-access.closed").is_visible()
+            assert await station_row.locator(".closed-access").count() == 0
+            await access_switch.uncheck()
             await app_row.locator(".station-toggle").click()
             assert (
                 await app_row.locator(".trip-assignment").inner_text()

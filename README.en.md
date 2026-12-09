@@ -96,7 +96,9 @@ show_package_alarm: true
 
 Station identifiers can be read from the entities' `dhl_packstation_id` attribute; they are also selected directly by name in the editor.
 
-Enable **Show quick status** to see scheduled access, data age or the next regular mailbox collection directly in the station row. Mark favorite stations with the star in the editor. If no favorite fits the package request, the comparison can reveal fitting alternatives from the card selection. The alarm still uses its own selected stations.
+Enable **Show quick status** to see scheduled access, data age or the next regular mailbox collection directly in the station row. Use **Columns** to show or reorder S, M, L, XL and **Total**. Use **Below the station name** for access, next mailbox collection and the absolute or relative DHL observation time. **Card header** controls the heading and collapse independently.
+
+Mark favorite stations in the editor and use the star in the overview to toggle the filter. If no favorite fits the package request, the comparison can reveal fitting alternatives. The counter covers every checked station and indicates when matches are hidden. The alarm still uses its own selected stations. To keep filters separate on otherwise identical cards, give each card a different `favorites_filter_key` in YAML.
 
 ## Package alarm, map and weekly trend
 
@@ -108,11 +110,11 @@ As a Home Assistant administrator, you can save reusable templates for your acco
 2. Select the stations to watch and where to send the notification. **HA inbox (no push)** adds a message to the Home Assistant notification bell. Select a device registered with the Companion app for push.
 3. Choose **Start search**. The search survives a restart and fires once when a single selected station reports enough fresh compartments. It can fire immediately. Choose **Stop search** to cancel the selected search.
 
-The comparison ranks selected stations with fitting compartments and scheduled access first. With no package request, it follows the card's configured order. Enable **Allow larger compartments** to use the smallest fitting compartment for each package whenever a larger size is needed. Enable **Notify only during access hours** to wait for a known window in the regular DHL schedule. The access plan does not include holiday exceptions. Mobile push notifications include the assigned sizes and Apple Maps and Google Maps directions when coordinates are available.
+The comparison ranks selected stations with fitting compartments and scheduled access first. With no package request, it follows the card's configured order. Enable **Allow larger compartments** to use the smallest fitting compartment for each package whenever a larger size is needed. Enable **Notify only during access hours** to wait for a known window in the regular DHL schedule. The access plan does not include holiday exceptions. For stations with coordinates, notifications include directions to the apps selected under **Features → Directions** when the search starts. Choose any combination of Apple Maps, Google Maps and OpenStreetMap, or leave all three unchecked.
 
 Use **New search** to run another search while one is already waiting. Each search can have its own station selection, package sizes, recipient, and deadline. Switch between searches to check or stop them individually. Matched and expired searches stay in the list until you choose **Dismiss**. The shared list is visible to Home Assistant administrators.
 
-Automations can use `dhl_packstation.start_alarm` and `dhl_packstation.stop_alarm`. Use a separate `alarm_id` for each simultaneous search and pass the same ID when stopping it. Existing actions without an `alarm_id` continue to control the default search.
+Automations can use `dhl_packstation.start_alarm` and `dhl_packstation.stop_alarm`. Use a separate `alarm_id` for each simultaneous search and pass the same ID when stopping it. Existing actions without an `alarm_id` continue to control the default search. Optionally pass a `navigation` list using `apple`, `google` and `osm`. Omitting the list keeps Apple Maps and Google Maps.
 
 [Package search preview with sample data](docs/images/package-trip.png)
 

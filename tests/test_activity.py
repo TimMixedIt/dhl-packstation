@@ -89,13 +89,28 @@ async def test_waiting_alarm_ignores_stale_matches_and_persists(
     assert restored.alarm_state["match"] == STATION
 
 
-async def test_alarm_immediate_inbox_and_cancel(hass, entry, mock_dhl):
+@pytest.mark.parametrize("navigation", [["osm"], []])
+async def test_alarm_immediate_inbox_and_cancel(
+    hass, entry, mock_dhl, station, navigation
+):
+    station["geoPosition"] = {"latitude": 49.4, "longitude": 8.4}
+    mock_dhl.clear_requests()
+    mock_dhl.get(DETAIL_URL, json=station)
     await setup(hass, entry)
     assert await async_setup_component(hass, "persistent_notification", {})
+    inbox = AsyncMock()
+    hass.services.async_register("persistent_notification", "create", inbox)
     await hass.services.async_call(
-        DOMAIN, "start_alarm", {"stations": [STATION], "m": 2}, blocking=True
+        DOMAIN,
+        "start_alarm",
+        {"stations": [STATION], "m": 2, "navigation": navigation},
+        blocking=True,
     )
     assert hass.data[DOMAIN].alarm_state["status"] == "matched"
+    inbox.assert_awaited_once()
+    message = inbox.call_args.args[0].data["message"]
+    assert ("[OpenStreetMap](" in message) == bool(navigation)
+    assert "Apple Maps" not in message and "Google Maps" not in message
     await hass.services.async_call(
         DOMAIN, "start_alarm", {"stations": [STATION], "m": 99}, blocking=True
     )
@@ -108,8 +123,9 @@ async def test_alarm_immediate_inbox_and_cancel(hass, entry, mock_dhl):
     assert hass.data[DOMAIN].alarm_state == {}
 
 
+@pytest.mark.parametrize("navigation", [None, ["osm"], []])
 async def test_alarm_waits_for_access_and_sends_route_for_larger_compartments(
-    hass, entry, mock_dhl, station, freezer
+    hass, entry, mock_dhl, station, freezer, navigation
 ):
     notify = AsyncMock()
     hass.services.async_register("notify", "mobile_app_test", notify)
@@ -136,6 +152,7 @@ async def test_alarm_waits_for_access_and_sends_route_for_larger_compartments(
             "notifier": "mobile_app_test",
             "allow_larger": True,
             "require_access": True,
+            **({"navigation": navigation} if navigation is not None else {}),
         },
         blocking=True,
     )
@@ -158,10 +175,15 @@ async def test_alarm_waits_for_access_and_sends_route_for_larger_compartments(
     payload = notify.call_args.args[0].data
     assert "2× M · 1× L" in payload["message"]
     assert "21:00" in payload["message"]
-    assert [action["uri"] for action in payload["data"]["actions"]] == [
+    routes = [
         "https://maps.apple.com/directions?destination=49.4%2C8.4",
         "https://www.google.com/maps/dir/?api=1&destination=49.4%2C8.4",
+        "https://www.openstreetmap.org/directions?to=49.4%2C8.4#map=18/49.4/8.4",
     ]
+    expected = routes[:2] if navigation is None else routes[-1:] if navigation else []
+    assert [
+        action["uri"] for action in payload.get("data", {}).get("actions", [])
+    ] == expected
 
 
 @pytest.mark.parametrize(
@@ -415,11 +437,12 @@ async def test_named_alarms_match_independently_and_keep_their_recipients(
     calls = [AsyncMock(), AsyncMock()]
     for label, notify in zip(("abc", "xyz"), calls, strict=True):
         hass.services.async_register("notify", f"mobile_app_{label}", notify)
+    station["geoPosition"] = {"latitude": 49.4, "longitude": 8.4}
     station["liveStatus"].update(freeCompartmentsM=0, freeCompartmentsXl=0)
     mock_dhl.clear_requests()
     mock_dhl.get(DETAIL_URL, json=station)
     await setup(hass, entry)
-    for label, size in (("abc", "m"), ("xyz", "xl")):
+    for label, size, navigation in (("abc", "m", ["osm"]), ("xyz", "xl", [])):
         await hass.services.async_call(
             DOMAIN,
             "start_alarm",
@@ -429,6 +452,7 @@ async def test_named_alarms_match_independently_and_keep_their_recipients(
                 "alarm_id": label,
                 "notifier": f"mobile_app_{label}",
                 "title": f"Suche {label}",
+                "navigation": navigation,
             },
             blocking=True,
         )
@@ -455,6 +479,11 @@ async def test_named_alarms_match_independently_and_keep_their_recipients(
         notify.assert_awaited_once()
         assert f"2× {size}" in notify.call_args.args[0].data["message"]
         assert "Suche " in notify.call_args.args[0].data["title"]
+    assert (
+        calls[0].call_args.args[0].data["data"]["actions"][0]["title"]
+        == "OpenStreetMap"
+    )
+    assert "data" not in calls[1].call_args.args[0].data
     assert {alarm["status"] for alarm in activity.admin_alarm_states} == {"matched"}
     await hass.services.async_call(
         DOMAIN, "stop_alarm", {"alarm_id": "abc"}, blocking=True

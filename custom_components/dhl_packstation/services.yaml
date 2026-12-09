@@ -49,6 +49,17 @@ start_alarm:
     title:
       selector:
         text:
+    navigation:
+      selector:
+        select:
+          multiple: true
+          options:
+            - value: apple
+              label: Apple Maps
+            - value: google
+              label: Google Maps
+            - value: osm
+              label: OpenStreetMap
 stop_alarm:
   fields:
     alarm_id:

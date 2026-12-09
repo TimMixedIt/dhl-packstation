@@ -123,6 +123,10 @@
           "name": "Alarmkennung",
           "description": "Gemeinsame Kennung zum Starten und Stoppen dieser Suche. Ohne Angabe wird der bisherige Standardalarm verwendet."
         },
+        "navigation": {
+          "name": "Navigation",
+          "description": "Karten-Apps für die Treffermeldung. Ohne Angabe erscheinen Apple Karten und Google Maps."
+        },
         "title": {
           "name": "Name",
           "description": "Optionaler Name für die Suche und die Treffermeldung."

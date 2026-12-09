@@ -1,9 +1,9 @@
-import { language, escapeHTML as esc, selectedStations, stations, text, validateConfig } from "./data.js";
+import { language, escapeHTML as esc, relativeTimestamp, selectedStations, stations, status, text, validateConfig } from "./data.js";
 import { styles } from "./styles.js";
 import { chevron, helpDialog, locker, overviewView, singleView } from "./view.js";
 import "./editor.js";
 import "./tools.js";
-import { COPY, fitLabel, packageFit, quickStatus, stationAccess, windowRows } from "./station-view.js";
+import { COPY, fitLabel, nextCollectionLabel, packageFit, quickStatus, stationAccess, weekdayLabel, windowRows } from "./station-view.js";
 
 class PackstationCard extends HTMLElement {
   constructor() {
@@ -20,7 +20,7 @@ class PackstationCard extends HTMLElement {
         this._patternPreferences.set(patternStation, {
           ...this._patternPreferences.get(patternStation), open: details.open,
         });
-      } else if (details.matches("ha-card > details")) this._expanded = details.open;
+      } else if (details.matches("details.card-disclosure")) this._expanded = details.open;
     }, true);
     this.shadowRoot.addEventListener("change", (event) => {
       const field = event.target;
@@ -66,23 +66,32 @@ class PackstationCard extends HTMLElement {
   _click(event) {
     const button = event.target.closest?.("button[data-action]");
     if (!button) return;
+    if (button.dataset.action === "favorites") {
+      this._favoritesOnly = !this._favoritesOnly;
+      this._storeFavorites();
+      this._updateComparison();
+    }
+    if (button.dataset.action === "alternatives") {
+      this._showAlternatives = !this._showAlternatives;
+      this._updateComparison();
+    }
     if (button.dataset.action === "station-details") {
       const { entity } = button.dataset;
       const open = !this._expandedStations.has(entity);
       if (open) this._expandedStations.add(entity);
       else this._expandedStations.delete(entity);
-      button.setAttribute("aria-expanded", String(open));
-      this.shadowRoot.getElementById(button.getAttribute("aria-controls")).hidden = !open;
-    }
-    if (button.dataset.action === "alternatives") {
-      this._showAlternatives = !this._showAlternatives;
-      this._updateComparison();
+      this._showStationDetails(button, open);
     }
     if (button.dataset.action === "info") this.shadowRoot.querySelector("dialog").showModal();
     if (button.dataset.action === "close") this.shadowRoot.querySelector("dialog").close();
     if (button.dataset.action === "more-info" && button.dataset.entity) this.dispatchEvent(new CustomEvent("hass-more-info", {
       detail: { entityId: button.dataset.entity }, bubbles: true, composed: true,
     }));
+  }
+
+  _showStationDetails(button, open) {
+    button.setAttribute("aria-expanded", String(open));
+    this.shadowRoot.getElementById(button.getAttribute("aria-controls")).hidden = !open;
   }
 
   _render() {
@@ -96,10 +105,15 @@ class PackstationCard extends HTMLElement {
       const message = !this._hass ? labels.loading : all.length ? labels.missing : labels.empty;
       body = `<p class="empty-message" role="status">${esc(message)}</p>`;
     } else {
-      body = this.overview ? overviewView(this._items, this._config, this._hass, this._expandedStations, this._patternPreferences) : singleView(this._items[0], this._config, this._hass, this._patternPreferences.get(this._items[0].id));
+      body = this.overview ? overviewView(this._items, this._config, this._hass, this._patternPreferences) : singleView(this._items[0], this._config, this._hass, this._patternPreferences.get(this._items[0].id));
     }
     const title = this._config.title || (this.overview ? labels.overview : labels.free);
-    const html = `<style>${styles}</style><ha-card><details open><summary>${locker}<span>${esc(title)}</span>${chevron}</summary>${body}</details>${helpDialog(this._hass)}</ha-card>`;
+    const heading = this._config.show_title === false ? "" : `${locker}<span>${esc(title)}</span>`;
+    const content = this._config.collapsible === false
+      ? `${heading ? `<h2 class="card-heading">${heading}</h2>` : ""}${body}`
+      : `<details class="card-disclosure" open><summary${heading ? "" : ` class="icon-only" aria-label="${esc(title)}"`}>${heading}${chevron}</summary>${body}</details>`;
+    const html = `<style>${styles}</style><ha-card>${content}${helpDialog(this._hass)}</ha-card>`;
+    if (this.overview) this._restoreFavorites();
     if (html === this._html) {
       this._tools?.update(this._hass, this._items, all, this._config);
       this._updateComparison();
@@ -112,9 +126,13 @@ class PackstationCard extends HTMLElement {
     const focused = previousFocus?.dataset;
     this._html = html;
     this.shadowRoot.innerHTML = html;
-    const details = this.shadowRoot.querySelector("details");
-    details.open = this._expanded;
+    const details = this.shadowRoot.querySelector(".card-disclosure");
+    if (details) details.open = this._expanded;
     if (this.overview && this._hass && this._items.length) {
+      // Restore disclosure state only for new DOM, independently of HA data updates.
+      for (const button of this.shadowRoot.querySelectorAll(".station-toggle")) {
+        if (this._expandedStations.has(button.dataset.entity)) this._showStationDetails(button, true);
+      }
       if (!this._tools) {
         this._tools = document.createElement("dhl-packstation-tools");
         this._tools.addEventListener("packstation-demand", () => this._updateComparison());
@@ -127,11 +145,85 @@ class PackstationCard extends HTMLElement {
     else if (patternFocus) {
       const panel = [...this.shadowRoot.querySelectorAll(".size-pattern")].find(node => node.dataset.patternStation === patternFocus);
       panel?.querySelector(summaryFocused ? "summary" : `select[name="${previousFocus.name}"]`)?.focus({ preventScroll: true });
-    } else if (summaryFocused) this.shadowRoot.querySelector("summary").focus({ preventScroll: true });
+    } else if (summaryFocused) details?.querySelector("summary")?.focus({ preventScroll: true });
+
     else if (focused?.action) {
       const button = [...this.shadowRoot.querySelectorAll("button")].find((item) => item.dataset.action === focused.action && item.dataset.entity === focused.entity);
-      button?.focus({ preventScroll: true });
+      const target = focused.action === "alternatives" && button?.hidden
+        ? this.shadowRoot.querySelector(".favorite-filter") : button;
+      target?.focus({ preventScroll: true });
     }
+  }
+
+  _restoreFavorites() {
+    if (!this._hass) return;
+    const manualKey = this._config.favorites_filter_key;
+    const profile = JSON.stringify([location.pathname, this._hass.user?.id ?? "", manualKey]);
+    const configuration = manualKey ?? Object.keys(this._config).sort().map(key => [key, this._config[key]]);
+    const key = `dhl-packstation:favorites-only:${profile}:${JSON.stringify(configuration)}`;
+    if (key === this._favoritesKey) return;
+    const sameCard = this._favoritesProfile === profile;
+    this._favoritesKey = key;
+    this._favoritesProfile = profile;
+    if (sameCard) {
+      this._storeFavorites();
+      return;
+    }
+    this._favoritesOnly = false;
+    this._showAlternatives = false;
+    try {
+      this._favoritesOnly = localStorage.getItem(key) === "1";
+    } catch {
+      // The filter remains usable if the browser blocks storage.
+    }
+  }
+
+  _storeFavorites() {
+    try {
+      if (this._favoritesOnly) localStorage.setItem(this._favoritesKey, "1");
+      else localStorage.removeItem(this._favoritesKey);
+    } catch {
+      // The filter remains usable if the browser blocks storage.
+    }
+  }
+
+  _updateSchedules(now = new Date()) {
+    if (!this.overview || (!this._config?.show_quick_status && !this._config?.show_access_hours && !this._config?.show_collection_times && !this._config?.relative_last_updated)) return;
+    const labels = COPY[language(this._hass)];
+    const dayLabel = weekdayLabel(this._hass);
+    const stations = new Map(this._items.map(station => [station.id, station]));
+    for (const button of this.shadowRoot.querySelectorAll(".station-toggle")) {
+      const station = stations.get(button.dataset.entity);
+      const accessLine = button.querySelector(".overview-access");
+      const collectionLine = button.querySelector(".overview-collection");
+      const relativeLine = button.querySelector(".overview-relative");
+      const quickLine = button.querySelector(".station-quick");
+      if (quickLine) {
+        const { label, tone, kind } = quickStatus(station, this._hass, now);
+        const duplicateAccess = kind === "access" && button.querySelector(".compare-label").hasAttribute("data-inline-access");
+        this._setScheduleLine(quickLine, duplicateAccess ? "" : label);
+        quickLine.classList.toggle("positive", tone === "positive");
+        quickLine.classList.toggle("caution", tone === "caution");
+      }
+      if (accessLine) {
+        const access = stationAccess(station, this._hass, now, true);
+        this._setScheduleLine(accessLine, access.state === "unknown" ? "" : access.label);
+        accessLine.classList.toggle("positive", ["always", "open"].includes(access.state));
+        accessLine.classList.toggle("closed", access.state === "closed");
+      }
+      if (collectionLine) this._setScheduleLine(collectionLine, nextCollectionLabel(station, now, dayLabel, labels));
+      if (relativeLine) {
+        const state = status(station);
+        const label = state === "stale" ? text(this._hass).staleShort :
+          state === "offline" ? text(this._hass).offline : relativeTimestamp(station, this._hass, now);
+        this._setScheduleLine(relativeLine, label, relativeLine.querySelector("span") ?? relativeLine);
+      }
+    }
+  }
+
+  _setScheduleLine(node, label, content = node) {
+    if (content.textContent !== label) content.textContent = label;
+    node.hidden = !label;
   }
 
   _updateComparison(now = new Date()) {
@@ -139,78 +231,84 @@ class PackstationCard extends HTMLElement {
     if (!result) return;
     const labels = COPY[language(this._hass)];
     const demand = this._tools?.demand ?? {};
-    let matches = 0;
+    const filter = this.shadowRoot.querySelector(".favorite-filter");
+    const favoritesOnly = Boolean(filter && this._favoritesOnly);
+    filter?.setAttribute("aria-pressed", String(favoritesOnly));
+    const alternatives = this.shadowRoot.querySelector(".alternatives-button");
+    const focus = this.shadowRoot.activeElement;
     const rows = [...this.shadowRoot.querySelectorAll(".station")];
-    const favorites = new Set(this._config.favorite_stations);
-    const hasFavorites = this._items.some(({ id }) => favorites.has(id));
-    const comparingFavorites = hasFavorites && Object.values(demand).some(value => Number.isInteger(value) && value > 0);
     const byId = new Map(rows.map(row => [row.querySelector(".station-toggle").dataset.entity, row]));
-    let considered = 0;
     const sorted = this._items.map(station => {
       const node = byId.get(station.id);
       const label = node.querySelector(".compare-label");
       const assignment = node.querySelector(".trip-assignment");
       const fit = this._tools?.includesStation(station.id) ? packageFit(station, demand, this._tools.allowLarger) : null;
       const access = fit?.state === "fits" ? stationAccess(station, this._hass, now) : null;
-      if (fit) considered++;
       const blocked = access && this._tools.requireAccess && !["always", "open"].includes(access.state);
-      const fits = Boolean(access && !blocked);
-      if (fits) matches++;
-      const favorite = favorites.has(station.id);
-      const short = node.querySelector(".station-quick");
-      if (short) {
-        const { label, tone } = quickStatus(station, this._hass, now);
-        short.hidden = !label;
-        if (short.textContent !== label) short.textContent = label;
-        short.className = `station-quick ${tone ?? ""}`;
-      }
       label.className = `compare-label ${blocked ? "partial" : fit?.state ?? label.dataset.state}`;
-      const text = access ? `${blocked ? labels.fitButAccess : fitLabel(fit, labels)} · ${access.label}` : (fit ? fitLabel(fit, labels) : label.dataset.default);
-      if (label.textContent !== text) label.textContent = text;
-      if (access) label.title = labels.scheduleBasis;
+      const separateAccess = this._config.show_access_hours && access && access.state !== "unknown";
+      const inlineAccess = access && !separateAccess && (blocked || !this._config.show_access_hours);
+      const fitText = blocked ? labels.fitButAccess : fitLabel(fit, labels, true);
+      const text = inlineAccess ? `${fitText} · ${access.label}` : fit ? fitText : label.dataset.default;
+      const closedInline = inlineAccess && access.state === "closed";
+      if (label.textContent !== text || Boolean(label.firstElementChild) !== Boolean(closedInline)) {
+        if (closedInline) {
+          const accessText = document.createElement("span");
+          accessText.className = "closed-access";
+          accessText.textContent = access.label;
+          label.replaceChildren(`${fitText} · `, accessText);
+        } else {
+          label.textContent = text;
+        }
+      }
+      const hasInlineAccess = Boolean(inlineAccess && access.state !== "unknown");
+      label.toggleAttribute("data-inline-access", hasInlineAccess);
+      if (hasInlineAccess) label.title = labels.scheduleBasis;
       else label.removeAttribute("title");
       const substitutions = fit?.substitutions ?? [];
       assignment.hidden = !substitutions.length;
       assignment.textContent = substitutions.map(({ count, size, candidate }) =>
         labels.allocated(count, size.toUpperCase(), candidate.toUpperCase())).join(" · ");
       const rank = { always: 0, open: 0, unknown: 1, closed: 2 }[access?.state] ?? 3;
-      return { node, rank, fits, favorite };
-    }).sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.rank - b.rank);
-    const group = this.shadowRoot.querySelector(".station-rows");
-    const control = group.querySelector(".alternatives-button");
-    const showControl = comparingFavorites && !sorted.some(item => item.favorite && item.fits);
-    const alternatives = showControl ? sorted.filter(item => !item.favorite && item.fits) : [];
-    control.hidden = !alternatives.length;
-    this.shadowRoot.querySelector(".compare-head span").textContent = comparingFavorites ? labels.favorites : labels.stationCol;
-    if (!alternatives.length) this._showAlternatives = false;
-    else {
-      const caption = labels.alternatives(alternatives.length);
-      if (control.textContent !== caption) control.textContent = caption;
-    }
-    control.setAttribute("aria-expanded", String(Boolean(this._showAlternatives)));
-    const focus = this.shadowRoot.activeElement;
-    for (const { node, fits, favorite } of sorted) {
-      node.hidden = comparingFavorites && !favorite && !(this._showAlternatives && fits);
-    }
-    if (sorted.some(({ node }, index) => node !== rows[index])) {
-      let next = group.firstElementChild;
-      for (const { node } of sorted) {
-        if (node === next) next = next.nextElementSibling;
-        else group.insertBefore(node, next);
+      return { node, rank, favorite: node.hasAttribute("data-favorite"), compared: Boolean(fit), fits: Boolean(access && !blocked) };
+    }).sort((a, b) =>
+      Number(b.compared) - Number(a.compared) || Number(b.fits) - Number(a.fits) || a.rank - b.rank);
+    const canShowAlternatives = favoritesOnly
+      && !sorted.some(item => item.favorite && item.fits)
+      && sorted.some(item => !item.favorite && item.fits);
+    if (!canShowAlternatives) this._showAlternatives = false;
+    alternatives.hidden = !canShowAlternatives;
+    alternatives.setAttribute("aria-expanded", String(Boolean(this._showAlternatives)));
+    const caption = this._showAlternatives ? labels.hideAlternatives : labels.showAlternatives;
+    if (alternatives.textContent !== caption) alternatives.textContent = caption;
+    let matches = 0;
+    let considered = 0;
+    let hiddenMatches = 0;
+    for (const { node, favorite, compared, fits } of sorted) {
+      // Keep unsuccessful searches visible even when the station is not a favorite.
+      const showSearchResult = compared && !fits;
+      node.hidden = favoritesOnly && !favorite && !showSearchResult && !(this._showAlternatives && fits);
+      if (compared) considered++;
+      if (fits) {
+        matches++;
+        if (node.hidden) hiddenMatches++;
       }
     }
-    if (alternatives.length) {
-      const firstOther = sorted.find(item => !item.favorite).node;
-      if (control.nextElementSibling !== firstOther) group.insertBefore(control, firstOther);
+    if (sorted.some(({ node }, index) => node !== rows[index])) {
+      let next = rows[0];
+      for (const { node } of sorted) {
+        if (node === next) next = next.nextElementSibling;
+        else result.parentElement.insertBefore(node, next);
+      }
     }
-    if (focus?.closest(".station")?.hidden || (focus === control && control.hidden)) {
-      (control.hidden ? sorted.find(item => !item.node.hidden)?.node.querySelector(".station-toggle") : control)
-        ?.focus({ preventScroll: true });
+    if ((focus === alternatives && alternatives.hidden) || focus?.closest(".station")?.hidden) {
+      (alternatives.hidden ? filter : alternatives)?.focus({ preventScroll: true });
     } else if (this.shadowRoot.activeElement !== focus) focus?.focus({ preventScroll: true });
     result.hidden = !considered;
-    this.shadowRoot.querySelector(".access-plan-note").hidden = !considered;
-    const label = labels.matches(matches, considered);
+    const summary = labels.matches(matches, considered);
+    const label = hiddenMatches ? `${summary} · ${labels.matchesHidden(hiddenMatches)}` : summary;
     if (result.textContent !== label) result.textContent = label;
+    this._updateSchedules(now);
   }
 }
 
