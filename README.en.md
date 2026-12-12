@@ -39,9 +39,9 @@ Missing or invalid counts become unavailable individually. Missing, invalid, or 
 
 Open **DHL Packstation** with the button or find it under **Settings → Marketplace** on Home Assistant 2026.11 and newer. On older versions, use **HACS**. Choose **Install** in the Marketplace or **Download** in HACS. Restart Home Assistant, then go to **Settings → Devices & services → Add integration → DHL Packstation** to set up your station.
 
-Enter the station's postal code and number. Leave the station number empty to search for nearby Packstations, Poststations and DeinFach lockers. Stations already set up are hidden from the results. Setup uses the public DHL location finder and requires no DHL account or developer key.
+Enter the station's postal code and number. Leave the station number empty to search for nearby Packstations, Poststations and DeinFach lockers. You can filter by station type or display availability and see the operating mode when DHL reports it. Stations already set up are hidden from the results. Setup uses the public DHL location finder and requires no DHL account or developer key.
 
-To upgrade from a beta or older release, select **0.6.0** in the version picker if needed, restart Home Assistant and reload the dashboard. Existing station entries, entity IDs and card settings carry over.
+To upgrade from a beta or older release, select **0.7.0** in the version picker if needed, restart Home Assistant and reload the dashboard. Existing station entries, entity IDs and card settings carry over.
 
 ### Manual ZIP installation
 
@@ -96,19 +96,25 @@ show_package_alarm: true
 
 Station identifiers can be read from the entities' `dhl_packstation_id` attribute; they are also selected directly by name in the editor.
 
+Enable **Show quick status** to see scheduled access, data age or the next regular mailbox collection directly in the station row. Use **Columns** to show or reorder S, M, L, XL and **Total**. Use **Below the station name** for access, next mailbox collection and the absolute or relative DHL observation time. **Card header** controls the heading and collapse independently.
+
+Mark favorite stations in the editor and use the star in the overview to toggle the filter. If no favorite fits the package request, the comparison can reveal fitting alternatives. The counter covers every checked station and indicates when matches are hidden. The alarm still uses its own selected stations. To keep filters separate on otherwise identical cards, give each card a different `favorites_filter_key` in YAML.
+
 ## Package alarm, map and weekly trend
 
 The multi-station card compares free compartments by size in one row per station. Tap a station name to see its address, update time and directions.
 
-As a Home Assistant administrator:
+As a Home Assistant administrator, you can save reusable templates for your account via **New template**. Templates remember package sizes, stations, the notification target and search options. **Search ends** accepts an optional duration, end of day or a local time today in Germany. The deadline also applies after a restart.
 
 1. Open **Package alarm** in the toolbar and enter a mix of **exact** sizes, such as **1× S and 2× M**. The comparison shows where everything fits and which sizes are missing as you type.
 2. Select the stations to watch and where to send the notification. **HA inbox (no push)** adds a message to the Home Assistant notification bell. Select a device registered with the Companion app for push.
-3. Choose **Start search**. The search survives a restart and fires once when a single selected station reports enough fresh compartments. It can fire immediately. Choose **Stop search** to cancel or **New search** after a match.
+3. Choose **Start search**. The search survives a restart and fires once when a single selected station reports enough fresh compartments. It can fire immediately. Choose **Stop search** to cancel the selected search.
 
-The comparison ranks selected stations with fitting compartments and scheduled access first. With no package request, it follows the card's configured order. Enable **Allow larger compartments** to use the smallest fitting compartment for each package whenever a larger size is needed. Enable **Notify only during access hours** to wait for a known window in the regular DHL schedule. The access plan does not include holiday exceptions. Mobile push notifications include the assigned sizes and Apple Maps and Google Maps directions when coordinates are available.
+The comparison ranks selected stations with fitting compartments and scheduled access first. With no package request, it follows the card's configured order. Enable **Allow larger compartments** to use the smallest fitting compartment for each package whenever a larger size is needed. Enable **Notify only during access hours** to wait for a known window in the regular DHL schedule. The access plan does not include holiday exceptions. For stations with coordinates, notifications include directions to the apps selected under **Features → Directions** when the search starts. Choose any combination of Apple Maps, Google Maps and OpenStreetMap, or leave all three unchecked.
 
-Automations can use the same functions through `dhl_packstation.start_alarm` and `dhl_packstation.stop_alarm`.
+Use **New search** to run another search while one is already waiting. Each search can have its own station selection, package sizes, recipient, and deadline. Switch between searches to check or stop them individually. Matched and expired searches stay in the list until you choose **Dismiss**. The shared list is visible to Home Assistant administrators.
+
+Automations can use `dhl_packstation.start_alarm` and `dhl_packstation.stop_alarm`. Use a separate `alarm_id` for each simultaneous search and pass the same ID when stopping it. Existing actions without an `alarm_id` continue to control the default search. Optionally pass a `navigation` list using `apple`, `google` and `osm`. Omitting the list keeps Apple Maps and Google Maps.
 
 [Package search preview with sample data](docs/images/package-trip.png)
 
@@ -119,6 +125,8 @@ The single-station card and expanded station details show whether the locker has
 In the overview card editor, use **Display** to toggle the package alarm and station map independently. Both are shown by default. Hiding the alarm from a card leaves an active search running.
 
 The single-station card and expanded station rows show **DHL utilization by weekday** when DHL supplies it. Each level is an outlook for the station as a whole. On stations without a DHL estimate, the single-station card shows a **weekday trend** from up to eight weeks of local measurements. It displays the median of observed daily medians after at least two observed dates per weekday.
+
+Open **Typical time windows** in the single-station card or expanded station details and choose a size and weekday. The card shows up to three two-hour windows during which at least one compartment of that size was free in about two thirds or more of the observations. A window needs observations from at least three dates on the selected weekday within the last eight weeks. Per-size recording begins with the update.
 
 The four size sensors and the total sensor also support Home Assistant long-term statistics through Recorder. The total is unavailable when any size is missing or stale.
 

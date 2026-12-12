@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.7.0
+
+- Promote the tested 0.7.0b3 functionality to stable and preserve the collapsed card state if a dashboard update arrives at the same time.
+- Customize station columns and status lines, filter favorites, and keep the overview from jumping on unchanged dashboard updates.
+- Choose navigation providers for the cards and package-alarm notifications. Thanks to @Benni1123 for [PR #10](https://github.com/TimMixedIt/dhl-packstation/pull/10).
+- Run package searches in parallel with separate recipients and deadlines. Save reusable searches as templates.
+- Show typical time windows by weekday and compartment size using locally recorded availability.
+- Filter nearby stations by station type and display availability during setup.
+
+## 0.7.0b3
+
+- Customize the overview columns, row details, heading and favorite filter, and keep station details stable on unchanged dashboard updates.
+- Choose Apple Maps, Google Maps or OpenStreetMap for card links and individual package alarms. Thanks to @Benni1123 for [PR #10](https://github.com/TimMixedIt/dhl-packstation/pull/10).
+- Count all search results even when a favorite filter hides a match, and show scheduled access only once in the station row.
+- Includes the typical time windows and parallel package alarms from the local 0.7.0b2 build.
+
+## 0.7.0b2
+
+- Show typical time windows by weekday and compartment size using locally recorded availability.
+- Run parallel package searches with independent recipients, station selections and deadlines. Existing alarms and automations continue to use the default search.
+
+## 0.7.0b1
+
+- Add an optional quick status to the overview for scheduled access, the age of DHL data and the next regular mailbox collection.
+- Save reusable package-alarm templates per Home Assistant account and set an optional deadline that survives a restart.
+- Mark favorites in the card editor and reveal suitable alternatives in the comparison when none of the favorites fits.
+- Filter the postal-code search by station type or display availability and show the reported operating mode in the standard setup dialog.
+
 ## 0.6.0
 
 - Find Poststations by postal code and hide stations that are already configured.
