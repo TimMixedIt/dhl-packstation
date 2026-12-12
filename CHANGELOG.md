@@ -2,7 +2,7 @@
 
 ## 0.7.0
 
-- Promote the tested 0.7.0b3 functionality to stable.
+- Promote the tested 0.7.0b3 functionality to stable and preserve the collapsed card state if a dashboard update arrives at the same time.
 - Customize station columns and status lines, filter favorites, and keep the overview from jumping on unchanged dashboard updates.
 - Choose navigation providers for the cards and package-alarm notifications. Thanks to @Benni1123 for [PR #10](https://github.com/TimMixedIt/dhl-packstation/pull/10).
 - Run package searches in parallel with separate recipients and deadlines. Save reusable searches as templates.

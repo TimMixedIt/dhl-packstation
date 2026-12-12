@@ -96,6 +96,8 @@ class PackstationCard extends HTMLElement {
 
   _render() {
     if (!this._config) return;
+    // The native disclosure changes immediately, before its queued toggle event.
+    this._expanded = this.shadowRoot.querySelector(".card-disclosure")?.open ?? this._expanded;
     const labels = text(this._hass), all = stations(this._hass, this.overview ? this._config.station_names : undefined);
     this._items = this.overview
       ? (this._config.stations?.length ? selectedStations(all, this._config.stations) : all)

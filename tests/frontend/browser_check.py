@@ -381,6 +381,18 @@ async def main():
             assert await heading.evaluate("el => el === el.getRootNode().activeElement")
             await page.keyboard.press("Enter")
             assert await accordion.get_attribute("open") == ""
+            await accordion.evaluate("""details => {
+                const card = details.getRootNode().host;
+                details.querySelector(":scope > summary").click();
+                const update = makeHass();
+                update.states["sensor.renamed_189_free_m"].state = "5";
+                card.hass = update;
+            }""")
+            assert await accordion.get_attribute("open") is None
+            assert await heading.evaluate("el => el === el.getRootNode().activeElement")
+            await page.keyboard.press("Enter")
+            assert await accordion.get_attribute("open") == ""
+            await page.evaluate("single.hass = demoHass")
             await single.locator('[data-action="info"]').click()
             assert await single.locator("dialog").evaluate("el => el.open")
             await page.keyboard.press("Escape")
