@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+- Promote the tested 0.7.0b3 functionality to stable.
+- Customize station columns and status lines, filter favorites, and keep the overview from jumping on unchanged dashboard updates.
+- Choose navigation providers for the cards and package-alarm notifications. Thanks to @Benni1123 for [PR #10](https://github.com/TimMixedIt/dhl-packstation/pull/10).
+- Run package searches in parallel with separate recipients and deadlines. Save reusable searches as templates.
+- Show typical time windows by weekday and compartment size using locally recorded availability.
+- Filter nearby stations by station type and display availability during setup.
+
 ## 0.7.0b3
 
 - Customize the overview columns, row details, heading and favorite filter, and keep station details stable on unchanged dashboard updates.

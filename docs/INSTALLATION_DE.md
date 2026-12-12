@@ -1,6 +1,6 @@
 # DHL Packstation – Installation
 
-Version **0.6.0** benötigt **Home Assistant 2026.10.4 oder neuer**.
+Version **0.7.0** benötigt **Home Assistant 2026.10.4 oder neuer**.
 
 ## Über Marketplace / HACS
 
