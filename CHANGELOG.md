@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0b1
 
 - Add optional station recommendations and a two-station drop-off plan to the overview card.
 - Add an optional weekly heatmap and historical drop-off windows for the full package request.
