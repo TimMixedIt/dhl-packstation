@@ -44,6 +44,14 @@ Die Integration lädt beide Karten automatisch. Wenn du die Integration gerade e
 - **DHL Packstation · Freie Fächer** zeigt eine Station mit Fachgrößen, Datenstand, Bedienung und Zugangszeiten.
 - **DHL Packstation · Mehrere Stationen** vergleicht mehrere Standorte und bietet Paketalarm und Standortkarte. Ein Tipp auf den Stationsnamen öffnet Adresse, Zugangszeiten und Routenlinks.
 
+Zusätzlich stehen **DHL Packstation · Kompakte Stationen** und **DHL Packstation · Abgabe-Kachel** zur Auswahl. Die kompakte Karte zeigt mehrere Stationen mit einblendbaren Details. Die Abgabe-Kachel zeigt eine Station und kann einen im Editor hinterlegten Paketbedarf prüfen.
+
+In der Mehrstationskarte lassen sich **Stationsempfehlung**, **Beste Abgabezeiten** und **Aufteilung auf zwei Stationen** unter **Funktionen** unabhängig einschalten. **Wochen-Heatmap** kannst du auch auf der Einzelkarte einschalten. Die neuen Ansichten sind zunächst ausgeschaltet. Ist der Paketalarm ausgeblendet, kannst du den Paketbedarf für den Vergleich direkt auf der Karte eingeben.
+
+- **Stationsempfehlung** berücksichtigt die Fachzuordnung, den Zugang laut Wochenplan, die Reserve in den gesuchten Größen und das Alter der DHL-Messung.
+- **Aufteilung auf zwei Stationen** zeigt pro Stopp, welche Pakete du dort abgeben kannst, wenn keine einzelne berücksichtigte Station den gesamten Bedarf deckt. Die Fachzahlen gelten für den letzten gemeldeten Stand.
+- **Wochen-Heatmap** zeigt historische Trefferquoten für eine Größe und Fachanzahl. **Beste Abgabezeiten** prüft dagegen den gesamten Paketbedarf an derselben Station. Statistiken verwenden gemeinsame Fachzahlen aus bis zu acht Wochen und zeigen ein Zweistundenfenster ab drei verschiedenen beobachteten Tagen. Die vollständigen Fachzahlen werden ab dem Update lokal aufgezeichnet.
+
 Bei Poststationen zeigen die Stationsdetails unter **Zugangszeiten** auch die **Briefkastenleerung**, sofern DHL Leerungszeiten meldet.
 
 Im Karteneditor legst du die Stationen und ihre Reihenfolge fest. Ohne Auswahl sortiert die Karte alle eingerichteten Stationen nach PLZ und Nummer. Unter **Anzeige** kannst du in beiden Karten genaue Fachzahlen einschalten und den Hinweis zu freien Fächern ausblenden. In der Mehrstationskarte kannst du außerdem Paketalarm und Standortkarte separat ein- oder ausblenden. Ein laufender Alarm läuft beim Ausblenden weiter. Der optionale **Kurzstatus** zeigt direkt an der Stationszeile regulären Zugang, den DHL-Datenstand oder die nächste reguläre Briefkastenleerung.
@@ -83,7 +91,9 @@ Im Karteneditor markierst du deine **Favoriten**. Der Stern in der Kartenübersi
 
 Über **Neue Suche** startest du eine weitere Suche, während die erste läuft. Jede Suche hat eigene Stationen, Paketgrößen, Empfänger und optional ein eigenes Ablaufdatum. Im Paketalarm kannst du zwischen den Suchen wechseln und sie einzeln stoppen. Treffer und abgelaufene Suchen bleiben sichtbar, bis du **Eintrag ausblenden** wählst. Die gemeinsamen Suchen werden Home-Assistant-Administratoren angezeigt.
 
-Automationen können den Paketalarm mit `dhl_packstation.start_alarm` und `dhl_packstation.stop_alarm` steuern. Verwende für parallele Suchen eine eigene `alarm_id` je Suche und dieselbe ID beim Stoppen. Ohne `alarm_id` steuern bestehende Automationen weiterhin die Standardsuche. Mit `navigation` kannst du eine Liste aus `apple`, `google` und `osm` übergeben. Ohne Angabe verwendet die Aktion Apple Karten und Google Maps. [Vorschau der Paketsuche mit Beispieldaten](docs/images/package-trip.png)
+Unter **Suche starten** kannst du **Beim Verlassen von Zuhause** und eine Person wählen, deren Anwesenheit Home Assistant erfasst. Der Alarm prüft beim nächsten Wechsel von „Zuhause“ zu einem anderen bekannten Aufenthaltszustand. Optional wartet er danach bis zu 30 Minuten auf einen Treffer, sofern die gewählte Ablauffrist nicht früher endet. Ohne passende Station bleibt die Benachrichtigung aus.
+
+Automationen können den Paketalarm mit `dhl_packstation.start_alarm` und `dhl_packstation.stop_alarm` steuern. Verwende für parallele Suchen eine eigene `alarm_id` je Suche und dieselbe ID beim Stoppen. Ohne `alarm_id` steuern bestehende Automationen weiterhin die Standardsuche. Für einen Alarm beim Verlassen gibst du optional `departure_person` mit einer `person.*`-Entität und `continue_after_departure` an. Mit `navigation` kannst du eine Liste aus `apple`, `google` und `osm` übergeben. Ohne Angabe verwendet die Aktion Apple Karten und Google Maps. [Vorschau der Paketsuche mit Beispieldaten](docs/images/package-trip.png)
 
 ## Zugangszeiten, Standortkarte und Auslastung
 

@@ -40,6 +40,14 @@ start_alarm:
       default: false
       selector:
         boolean:
+    departure_person:
+      selector:
+        entity:
+          domain: person
+    continue_after_departure:
+      default: false
+      selector:
+        boolean:
     expires:
       selector:
         text:

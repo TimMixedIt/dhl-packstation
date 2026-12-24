@@ -100,6 +100,14 @@ Enable **Show quick status** to see scheduled access, data age or the next regul
 
 Mark favorite stations in the editor and use the star in the overview to toggle the filter. If no favorite fits the package request, the comparison can reveal fitting alternatives. The counter covers every checked station and indicates when matches are hidden. The alarm still uses its own selected stations. To keep filters separate on otherwise identical cards, give each card a different `favorites_filter_key` in YAML.
 
+The card picker also includes **DHL Packstation · Kompakte Stationen** for a compact station list and **DHL Packstation · Abgabe-Kachel** for a single station with an optional package fit check.
+
+In the multi-station card editor, use **Features** to enable the **recommended station**, **best drop-off times** and **two-station split** independently. The single-station card also offers the **weekly heatmap** toggle. The new views are off by default. When the package alarm is hidden, enter your packages directly on the card.
+
+- The station recommendation considers fit, scheduled access, remaining compartments in the requested sizes and the age of the DHL data.
+- The two-station plan shows which packages to drop off at each stop when none of the considered stations can fit them all. Availability is based on the last reported counts.
+- The heatmap shows the historical fit rate for one size and quantity. Best drop-off times checks the complete package request at the same station. Both use simultaneous counts over up to eight weeks, with at least three dates per two-hour window. Full counts are recorded locally from the update onward.
+
 ## Package alarm, map and weekly trend
 
 The multi-station card compares free compartments by size in one row per station. Tap a station name to see its address, update time and directions.
@@ -114,7 +122,9 @@ The comparison ranks selected stations with fitting compartments and scheduled a
 
 Use **New search** to run another search while one is already waiting. Each search can have its own station selection, package sizes, recipient, and deadline. Switch between searches to check or stop them individually. Matched and expired searches stay in the list until you choose **Dismiss**. The shared list is visible to Home Assistant administrators.
 
-Automations can use `dhl_packstation.start_alarm` and `dhl_packstation.stop_alarm`. Use a separate `alarm_id` for each simultaneous search and pass the same ID when stopping it. Existing actions without an `alarm_id` continue to control the default search. Optionally pass a `navigation` list using `apple`, `google` and `osm`. Omitting the list keeps Apple Maps and Google Maps.
+Set **Start search** to **When leaving home** and choose a tracked person. The alarm checks on their next transition from home to another known location state. It can keep searching for up to 30 minutes afterwards, subject to the selected expiry. It only sends a notification if it finds a match.
+
+Automations can use `dhl_packstation.start_alarm` and `dhl_packstation.stop_alarm`. Use a separate `alarm_id` for each simultaneous search and pass the same ID when stopping it. Existing actions without an `alarm_id` continue to control the default search. To wait for departure, pass a `person.*` entity in `departure_person` and optionally set `continue_after_departure`. Optionally pass a `navigation` list using `apple`, `google` and `osm`. Omitting the list keeps Apple Maps and Google Maps.
 
 [Package search preview with sample data](docs/images/package-trip.png)
 

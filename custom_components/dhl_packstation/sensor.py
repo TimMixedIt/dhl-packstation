@@ -109,6 +109,8 @@ class SourceTimestampSensor(PackstationEntity, SensorEntity):
 class TotalSensor(CompartmentSensor):
     """Expose the complete total, weekly trend, and station location."""
 
+    _unrecorded_attributes = frozenset({"package_availability_history"})
+
     def __init__(self, coordinator: PackstationCoordinator) -> None:
         super().__init__(coordinator, "total")
 
@@ -122,6 +124,8 @@ class TotalSensor(CompartmentSensor):
         data = self.coordinator.data
         activity = self.coordinator.activity
         attrs.update(week=activity.week(data.primary_key), alarm=activity.alarm_state)
+        if history := activity.package_availability_history(data.primary_key):
+            attrs["package_availability_history"] = history
         if data.coordinates is not None:
             attrs["latitude"], attrs["longitude"] = data.coordinates
         return attrs

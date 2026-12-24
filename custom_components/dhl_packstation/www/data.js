@@ -164,8 +164,8 @@ export function validateConfig(config, overview) {
   if (!config || typeof config !== "object") throw new Error("Card configuration is required");
   if (config.station !== undefined && (typeof config.station !== "string" || !config.station.trim())) throw new Error("station must be a station identifier");
   if (config.title !== undefined && typeof config.title !== "string") throw new Error("title must be text");
-  const switches = ["show_exact", "show_disclaimer", "show_title", "collapsible"];
-  if (overview) switches.push("show_package_alarm", "show_station_map", "show_quick_status", "show_access_hours", "show_collection_times", "show_last_updated", "relative_last_updated", ...COLUMNS.map(columnSetting));
+  const switches = ["show_exact", "show_disclaimer", "show_title", "collapsible", "show_availability_heatmap"];
+  if (overview) switches.push("show_recommendation", "show_best_dropoff_times", "show_split_suggestion", "show_package_alarm", "show_station_map", "show_quick_status", "show_access_hours", "show_collection_times", "show_last_updated", "relative_last_updated", ...COLUMNS.map(columnSetting));
   for (const key of switches) {
     if (config[key] !== undefined && typeof config[key] !== "boolean") throw new Error(`${key} must be true or false`);
   }

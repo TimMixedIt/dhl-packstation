@@ -1,8 +1,12 @@
-import { language, escapeHTML as esc, relativeTimestamp, selectedStations, stations, status, text, validateConfig } from "./data.js";
+import { SIZES, language, escapeHTML as esc, relativeTimestamp, selectedStations, stations, status, text, validateConfig } from "./data.js";
 import { styles } from "./styles.js";
 import { chevron, helpDialog, locker, overviewView, singleView } from "./view.js";
 import "./editor.js";
 import "./tools.js";
+import "./compact.js";
+import "./insights.js";
+import { recommendationView, recommendStation } from "./planner.js";
+import { splitStations, splitView } from "./split.js";
 import { COPY, fitLabel, nextCollectionLabel, packageFit, quickStatus, stationAccess, weekdayLabel, windowRows } from "./station-view.js";
 
 class PackstationCard extends HTMLElement {
@@ -12,6 +16,8 @@ class PackstationCard extends HTMLElement {
     this._expanded = true;
     this._expandedStations = new Set();
     this._patternPreferences = new Map();
+    this._planDemand = {};
+    this._planMarkup = new WeakMap();
     this.shadowRoot.addEventListener("click", (event) => this._click(event));
     this.shadowRoot.addEventListener("toggle", (event) => {
       const details = event.target;
@@ -24,6 +30,15 @@ class PackstationCard extends HTMLElement {
     }, true);
     this.shadowRoot.addEventListener("change", (event) => {
       const field = event.target;
+      if (field.closest(".local-plan")) {
+        if (SIZES.includes(field.name)) {
+          const value = Math.max(0, Math.min(99, Number.parseInt(field.value, 10) || 0));
+          this._planDemand[field.name] = value;
+          field.value = value;
+        } else if (field.name === "larger") this._planAllowLarger = field.checked;
+        this._updateComparison();
+        return;
+      }
       const panel = field.closest(".size-pattern");
       if (!panel) return;
       const key = panel.dataset.patternStation;
@@ -119,10 +134,12 @@ class PackstationCard extends HTMLElement {
     if (html === this._html) {
       this._tools?.update(this._hass, this._items, all, this._config);
       this._updateComparison();
+      if (!this.overview) this._updateInsights();
       return;
     }
     const dialogOpen = this.shadowRoot.querySelector("dialog")?.open;
     const previousFocus = this.shadowRoot.activeElement;
+    const planFocus = previousFocus?.closest(".local-plan") ? previousFocus.name : null;
     const patternFocus = previousFocus?.closest(".size-pattern")?.dataset.patternStation;
     const summaryFocused = previousFocus?.tagName === "SUMMARY";
     const focused = previousFocus?.dataset;
@@ -141,9 +158,16 @@ class PackstationCard extends HTMLElement {
       }
       this.shadowRoot.querySelector(".overview").prepend(this._tools);
       this._tools.update(this._hass, this._items, all, this._config);
+      const local = this.shadowRoot.querySelector(".local-plan");
+      if (local) {
+        for (const size of SIZES) local.querySelector(`[name="${size}"]`).value = this._planDemand[size] ?? 0;
+        local.querySelector('[name="larger"]').checked = Boolean(this._planAllowLarger);
+      }
       this._updateComparison();
     }
+    if (!this.overview) this._updateInsights();
     if (dialogOpen) this.shadowRoot.querySelector("dialog").showModal();
+    else if (planFocus) this.shadowRoot.querySelector(`.local-plan [name="${planFocus}"]`)?.focus({ preventScroll: true });
     else if (patternFocus) {
       const panel = [...this.shadowRoot.querySelectorAll(".size-pattern")].find(node => node.dataset.patternStation === patternFocus);
       panel?.querySelector(summaryFocused ? "summary" : `select[name="${previousFocus.name}"]`)?.focus({ preventScroll: true });
@@ -232,7 +256,11 @@ class PackstationCard extends HTMLElement {
     const result = this.shadowRoot.querySelector(".compare-result");
     if (!result) return;
     const labels = COPY[language(this._hass)];
-    const demand = this._tools?.demand ?? {};
+    const localPlan = this.shadowRoot.querySelector(".local-plan");
+    const demand = localPlan ? this._planDemand : this._tools?.demand ?? {};
+    const allowLarger = localPlan ? this._planAllowLarger : this._tools?.allowLarger;
+    const requireAccess = !localPlan && this._tools?.requireAccess;
+    const eligible = station => localPlan || this._tools?.includesStation(station.id);
     const filter = this.shadowRoot.querySelector(".favorite-filter");
     const favoritesOnly = Boolean(filter && this._favoritesOnly);
     filter?.setAttribute("aria-pressed", String(favoritesOnly));
@@ -244,9 +272,9 @@ class PackstationCard extends HTMLElement {
       const node = byId.get(station.id);
       const label = node.querySelector(".compare-label");
       const assignment = node.querySelector(".trip-assignment");
-      const fit = this._tools?.includesStation(station.id) ? packageFit(station, demand, this._tools.allowLarger) : null;
+      const fit = eligible(station) ? packageFit(station, demand, allowLarger) : null;
       const access = fit?.state === "fits" ? stationAccess(station, this._hass, now) : null;
-      const blocked = access && this._tools.requireAccess && !["always", "open"].includes(access.state);
+      const blocked = access && requireAccess && !["always", "open"].includes(access.state);
       label.className = `compare-label ${blocked ? "partial" : fit?.state ?? label.dataset.state}`;
       const separateAccess = this._config.show_access_hours && access && access.state !== "unknown";
       const inlineAccess = access && !separateAccess && (blocked || !this._config.show_access_hours);
@@ -311,6 +339,40 @@ class PackstationCard extends HTMLElement {
     const label = hiddenMatches ? `${summary} · ${labels.matchesHidden(hiddenMatches)}` : summary;
     if (result.textContent !== label) result.textContent = label;
     this._updateSchedules(now);
+    const visible = new Set(sorted.filter(({ node }) => !node.hidden).map(({ node }) => node.querySelector(".station-toggle").dataset.entity));
+    const items = this._items.filter(station => eligible(station) && visible.has(station.id));
+    this._updatePlans(items, demand, { allowLarger, requireAccess, hasMatch: matches > 0 }, now);
+    this._updateInsights(now, demand, allowLarger);
+  }
+
+  _updatePlans(items, demand, options, now) {
+    const recommendationBox = this.shadowRoot.querySelector(".recommendation");
+    if (recommendationBox) {
+      const favorites = new Set(this._config.favorite_stations ?? this._config.favorites);
+      const recommendation = recommendStation(items, demand, { ...options, favorites }, this._hass, now);
+      this._updatePlanBox(recommendationBox, recommendationView(recommendation, this._hass, this._config, now));
+    }
+    const splitBox = this.shadowRoot.querySelector(".split-suggestion");
+    if (splitBox) {
+      const alternative = options.hasMatch ? null : splitStations(items, demand, options, this._hass, now);
+      this._updatePlanBox(splitBox, splitView(alternative, this._hass, this._config));
+    }
+  }
+
+  _updatePlanBox(box, html) {
+    if (this._planMarkup.get(box) !== html) {
+      this._planMarkup.set(box, html);
+      box.innerHTML = html;
+    }
+    box.hidden = !html;
+  }
+
+  _updateInsights(now = new Date(), demand = {}, allowLarger = false) {
+    const slot = this.shadowRoot.querySelector(".insights-slot");
+    if (!slot) return;
+    this._insights ??= document.createElement("dhl-packstation-insights");
+    if (this._insights.parentNode !== slot) slot.append(this._insights);
+    this._insights.update(this._hass, this._items, this._config, demand, allowLarger, now);
   }
 }
 

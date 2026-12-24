@@ -36,6 +36,10 @@ class PackstationTools extends HTMLElement {
       }
     });
     this.shadowRoot.addEventListener("change", (event) => {
+      if (event.target.name === "departure_person") {
+        event.target.form.querySelector(".departure-followup").hidden = !event.target.value;
+        if (!event.target.value) event.target.form.elements.continue_after_departure.checked = false;
+      }
       if (event.target.name === "expiry_mode") this._syncDeadline(event.target.form);
       if (event.target.name === "template_name") this._templateName = event.target.value;
       if (event.target.name === "station") {
@@ -153,6 +157,10 @@ class PackstationTools extends HTMLElement {
     };
     if (data.has("allow_larger")) payload.allow_larger = true;
     if (data.has("require_access")) payload.require_access = true;
+    if (data.get("departure_person")) {
+      payload.departure_person = data.get("departure_person");
+      if (data.has("continue_after_departure")) payload.continue_after_departure = true;
+    }
     if (mode) payload.expires = mode === "custom" ? data.get("expiry_time") : mode;
     return payload;
   }
@@ -183,6 +191,12 @@ class PackstationTools extends HTMLElement {
     notifier.value = missingNotifier ? "missing" : template.notifier;
     form.elements.allow_larger.checked = template.allow_larger;
     form.elements.require_access.checked = template.require_access;
+    const person = form.elements.departure_person;
+    person.value = template.departure_person || "";
+    const missingPerson = Boolean(template.departure_person && !person.value);
+    form.elements.continue_after_departure.checked = Boolean(template.continue_after_departure && person.value);
+    form.querySelector(".departure-followup").hidden = !person.value;
+    if (missingPerson) this._templateNeedsStationReview = true;
     const mode = form.elements.expiry_mode;
     const expiry = template.expires || "";
     const custom = ![...mode.options].some(option => option.value === expiry);
@@ -370,7 +384,11 @@ class PackstationTools extends HTMLElement {
     ]));
     const match = this._all.find((item) => item.id === this._alarm.match);
     const matchName = match ? match.customName || stationName(match) : "";
-    const signature = JSON.stringify([labels.alarm, this._alarm, matchName, stations, notifications, locations,
+    const people = Object.entries(this._hass?.states || {})
+      .filter(([id]) => id.startsWith("person."))
+      .map(([id, value]) => [id, value.attributes?.friendly_name || id])
+      .sort((a, b) => a[1].localeCompare(b[1]));
+    const signature = JSON.stringify([people, labels.alarm, this._alarm, matchName, stations, notifications, locations,
       this._showAlarm, this._showMap, this._navigation, this._hasTemplates, this._templates, this._chosenTemplate, this._editingTemplate, this._templateCompact, alarms, this._selectedAlarm]);
     if (signature === this._signature) return;
     this._signature = signature;
@@ -398,7 +416,7 @@ class PackstationTools extends HTMLElement {
       ${this._showAlarm ? alarmPanel(labels, { state, requested, matchName, compartments: this._alarm.compartments, stations, selected: this._selected, draft, notifications,
           templates: this._hasTemplates ? this._templates : null, chosen: this._chosenTemplate,
           editing: this._editingTemplate, name: this._templateName, deadline, expired: this._alarm.status === "expired", compact: this._templateCompact && Boolean(draft),
-          alarms, selectedAlarm: this._selectedAlarm, recipient }) : ""}
+          alarms, selectedAlarm: this._selectedAlarm, recipient, people, departurePending: this._alarm.departure_pending }) : ""}
       ${this._showMap ? mapPanel(labels, mapItems, this._hass, this._navigation) : ""}`;
     this._mapEntities = mapItems.map(item => ({ entity: item.entities.free_total.entityId, name: item.customName || stationName(item), label_mode: "state" }));
     if (locations === this._locations && this._map) this.shadowRoot.querySelector(".map-content")?.append(this._map);

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Add optional station recommendations and a two-station drop-off plan to the overview card.
+- Add an optional weekly heatmap and historical drop-off windows for the full package request.
+- Add a compact multi-station card and a single-station delivery tile.
+- Let individual package alarms check availability when a selected person leaves home, with an optional 30-minute follow-up search.
+
 ## 0.7.0
 
 - Promote the tested 0.7.0b3 functionality to stable and preserve the collapsed card state if a dashboard update arrives at the same time.

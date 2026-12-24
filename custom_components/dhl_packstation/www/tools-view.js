@@ -138,12 +138,12 @@ function alarmQueue(labels, alarms, current) {
   </div>`;
 }
 
-export function alarmPanel(labels, { state, requested, matchName, compartments, stations, selected, draft, notifications, templates, chosen, editing, name, deadline, expired, compact, alarms, selectedAlarm, recipient }) {
+export function alarmPanel(labels, { state, requested, matchName, compartments, stations, selected, draft, notifications, templates, chosen, editing, name, deadline, expired, compact, alarms, selectedAlarm, recipient, people, departurePending }) {
   const target = draft?.get("notifier");
   const missingTarget = target && target !== "none" && !notifications.includes(target);
   return `<section id="alarm" class="panel alarm" aria-label="${esc(labels.alarm)}" hidden>
     ${alarms?.length ? alarmQueue(labels, alarms, selectedAlarm) : ""}<form>
-    ${state ? `<p class="alarm-status"><strong>${esc(labels[state])}</strong><span>${esc(requested)}${matchName ? ` · ${esc(matchName)}` : ""}</span>${deadline && state === "waiting" ? `<span>${esc(labels.expires)} · ${esc(deadline)}</span>` : ""}${recipient ? `<span>${esc(recipient)}</span>` : ""}${compartments && compartments !== requested ? `<span>${esc(labels.compartmentMatch(compartments))}</span>` : ""}</p>` : `
+    ${state ? `<p class="alarm-status"><strong>${esc(state === "waiting" && departurePending ? labels.departurePending : labels[state])}</strong><span>${esc(requested)}${matchName ? ` · ${esc(matchName)}` : ""}</span>${deadline && state === "waiting" ? `<span>${esc(labels.expires)} · ${esc(deadline)}</span>` : ""}${recipient ? `<span>${esc(recipient)}</span>` : ""}${compartments && compartments !== requested ? `<span>${esc(labels.compartmentMatch(compartments))}</span>` : ""}</p>` : `
     ${expired ? `<p class="alarm-status" role="status">${esc(labels.expired)}</p>` : ""}
     ${templates ? templateControls(labels, templates, chosen, editing, name) : ""}
     ${compact ? templateSummary(labels, draft, stations, selected) : ""}
@@ -163,6 +163,11 @@ export function alarmPanel(labels, { state, requested, matchName, compartments, 
       ${missingTarget ? `<option value="missing" selected>–</option>` : ""}
       ${notifications.map(key => `<option value="${esc(key)}" ${draft?.get("notifier") === key ? "selected" : ""}>${esc(key.slice(11).replaceAll("_", " "))}</option>`).join("")}
     </select></div><p class="hint" id="notify-hint">${esc(labels.notifyHint)}</p></div>
+    <div class="deadline-fields"><label>${esc(labels.departure)}<span class="select-wrap"><select name="departure_person">
+      <option value="">${esc(labels.departureNow)}</option>
+      ${people.map(([id, name]) => `<option value="${esc(id)}" ${draft?.get("departure_person") === id ? "selected" : ""}>${esc(labels.departureNext)} · ${esc(name)}</option>`).join("")}
+    </select></span></label>
+    <label class="station-choice departure-followup" ${draft?.get("departure_person") ? "" : "hidden"}><input name="continue_after_departure" type="checkbox" ${draft?.has("continue_after_departure") ? "checked" : ""}><span class="station-caption">${esc(labels.afterDeparture)}</span></label></div>
     ${deadlineFields(labels, draft)}</div>`}
     <button type="submit" class="submit ${state === "waiting" ? "secondary" : ""} ${compact ? "wide" : ""}">${esc(state === "waiting" ? labels.stop : state === "matched" ? (alarms ? labels.dismiss : labels.reset) : state === "expired" ? labels.dismiss : labels.start)}</button>
     <p class="feedback" role="status"></p>

@@ -10,6 +10,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from planning_check import check_planning
 from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -204,6 +205,7 @@ async def check_parallel_alarms(page, artifact_dir):
     await page.evaluate("""() => {
         const hass = makeHass();
         hass.user = {id:"admin",is_admin:true};
+        hass.states["person.alex"] = {state:"home",attributes:{friendly_name:"Alex"}};
         Object.assign(hass.services.notify, {mobile_app_other_phone:{}});
         window.testAlarms = [];
         window.testAlarmListeners = new Set();
@@ -219,8 +221,8 @@ async def check_parallel_alarms(page, artifact_dir):
         hass.callService = async (domain, action, data) => {
             if (domain !== "dhl_packstation") throw new Error(domain);
             if (action === "start_alarm") {
-                const {s,m,l,xl,alarm_id,notifier,expires,stations,navigation} = data;
-                window.testAlarms.push({id:alarm_id,status:"waiting",sizes:{s,m,l,xl},notifier,expires,stations,navigation});
+                const {s,m,l,xl,alarm_id,notifier,expires,stations,navigation,departure_person,continue_after_departure} = data;
+                window.testAlarms.push({id:alarm_id,status:"waiting",sizes:{s,m,l,xl},notifier,expires,stations,navigation,departure_person,continue_after_departure,departure_pending:!!departure_person});
             } else window.testAlarms = window.testAlarms.filter(alarm => alarm.id !== data.alarm_id);
             publish();
         };
@@ -244,6 +246,13 @@ async def check_parallel_alarms(page, artifact_dir):
         "mobile_app_other_phone"
     )
     await tools.locator('select[name="expiry_mode"]').select_option("4h")
+    assert await tools.locator(".departure-followup").is_hidden()
+    await tools.locator('select[name="departure_person"]').select_option("person.alex")
+    assert await tools.locator(".departure-followup").is_visible()
+    await tools.locator('input[name="continue_after_departure"]').check()
+    await tools.locator(".departure-followup").screenshot(
+        path=str(artifact_dir / "packstation-departure-option.png")
+    )
     await tools.get_by_role("button", name="Suche starten").click()
     two = tools.get_by_role("button", name="2× M", exact=False)
     await two.wait_for()
@@ -256,6 +265,9 @@ async def check_parallel_alarms(page, artifact_dir):
         [0, 2, "mobile_app_other_phone"],
     ]
     assert await page.evaluate("testAlarms[1].expires") == "4h"
+    assert await page.evaluate("testAlarms[1].departure_person") == "person.alex"
+    assert await page.evaluate("testAlarms[1].continue_after_departure") is True
+    assert await tools.get_by_text("Wartet auf das Verlassen von Zuhause").is_visible()
     assert await page.evaluate("testAlarms.map(a => a.navigation)") == [["osm"], []]
     await one.click()
     assert await one.get_attribute("aria-pressed") == "true"
@@ -1128,6 +1140,16 @@ async def main():
             await check_parallel_alarms(parallel_page, artifact_dir)
             checks.append(
                 "parallel package alarms, independent notifications and stopping one search"
+            )
+            planning_page = await browser.new_page()
+            planning_page.on("pageerror", lambda error: errors.append(str(error)))
+            await planning_page.goto(
+                f"http://127.0.0.1:{server.server_port}/tests/frontend/preview.html"
+            )
+            await planning_page.evaluate("window.ready")
+            await check_planning(planning_page, artifact_dir)
+            checks.append(
+                "optional recommendation, heatmap, best times, two-stop plan and compact cards"
             )
             assert not errors, errors
             await browser.close()

@@ -24,8 +24,12 @@ from homeassistant.util import dt as dt_util
 
 from .api import TIME_OF_DAY, PackstationData, valid_primary_key
 from .const import COMPARTMENTS, CONF_PRIMARY_KEY, DOMAIN
+from .departure import DepartureListener, departure_deadline
 from .history import (
+    CountHistory,
     SizeHistory,
+    package_history_summary,
+    record_count_sample,
     record_sample,
     record_size_sample,
     size_windows,
@@ -85,6 +89,8 @@ ALARM_FIELDS = {
     probatio.Optional("allow_larger", default=False): bool,
     probatio.Optional("require_access", default=False): bool,
     probatio.Optional("expires", default=""): _expiry_choice,
+    probatio.Optional("departure_person", default=""): str,
+    probatio.Optional("continue_after_departure", default=False): bool,
     **{probatio.Optional(size, default=0): _count for size in COMPARTMENTS},
 }
 DEFAULT_NAVIGATION = ("apple", "google")
@@ -179,10 +185,13 @@ class PackstationActivity:
         self.store = Store(hass, 1, f"{DOMAIN}.activity", private=True)
         self.history: dict[str, dict[str, dict[str, int]]] = {}
         self.size_history: dict[str, SizeHistory] = {}
+        self.count_history: dict[str, CountHistory] = {}
         self._windows: dict[str, tuple[date, dict]] = {}
+        self._package_windows: dict[str, tuple[date, list[dict]]] = {}
         self.alarms: dict[str, dict] = {}
         self.templates: dict[str, dict[str, dict]] = {}
         self._lock = asyncio.Lock()
+        self._departure = DepartureListener(hass, self._queue_departure)
         self._cancel_deadline: Callable[[], None] | None = None
 
     async def async_setup(self) -> None:
@@ -190,11 +199,14 @@ class PackstationActivity:
         data = await self.store.async_load() or {}
         self.history = data.get("history", {})
         self.size_history = data.get("size_history", {})
+        self.count_history = data.get("count_history", {})
         self.alarms = data.get("alarms", {})
         if alarm := data.get("alarm"):
             self.alarms[DEFAULT_ALARM] = alarm
         self.templates = data.get("templates", {})
         self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._cancel_expiry)
+        self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._departure.stop)
+        self._sync_departure()
         if not await self._async_expire_if_due():
             self._schedule_deadline()
         async_register_admin_service(
@@ -229,6 +241,7 @@ class PackstationActivity:
         return {
             "history": self.history,
             "size_history": self.size_history,
+            "count_history": self.count_history,
             "alarm": self.alarm,
             "alarms": {
                 identifier: alarm
@@ -253,7 +266,11 @@ class PackstationActivity:
     @property
     def alarm_state(self) -> dict:
         """Expose the current search to dashboard cards."""
-        return {key: value for key, value in self.alarm.items() if key != "notifier"}
+        return {
+            key: value
+            for key, value in self.alarm.items()
+            if key not in ("notifier", "departure_person")
+        }
 
     def week(self, station: str) -> list[dict]:
         """Return the seven typical totals for one station."""
@@ -269,12 +286,26 @@ class PackstationActivity:
             self._windows[station] = cached
         return cached[1]
 
+    def package_availability_history(self, station: str) -> list[dict]:
+        """Return historical simultaneous counts for package planning."""
+        today = dt_util.utcnow().astimezone(STATION_TIMEZONE).date()
+        cached = self._package_windows.get(station)
+        if cached is None or cached[0] != today:
+            cached = (
+                today,
+                package_history_summary(self.count_history.get(station, {}), today),
+            )
+            self._package_windows[station] = cached
+        return cached[1]
+
     async def async_remove_station(self, station: str) -> None:
         """Drop history when the integration entry is removed."""
         async with self._lock:
             self.history.pop(station, None)
             self.size_history.pop(station, None)
+            self.count_history.pop(station, None)
             self._windows.pop(station, None)
+            self._package_windows.pop(station, None)
             for identifier, alarm in list(self.alarms.items()):
                 if alarm["status"] != "waiting" or station not in alarm["stations"]:
                     continue
@@ -299,8 +330,24 @@ class PackstationActivity:
             or not self.hass.services.has_service("notify", notifier)
         ):
             raise HomeAssistantError("Select a Home Assistant mobile app")
+        person = data.get("departure_person", "")
+        if person and (
+            not person.startswith("person.") or self.hass.states.get(person) is None
+        ):
+            raise HomeAssistantError("Select an existing person")
         return {
             "sizes": sizes,
+            **(
+                {
+                    "departure_person": person,
+                    "departure_pending": True,
+                    "continue_after_departure": data.get(
+                        "continue_after_departure", False
+                    ),
+                }
+                if person
+                else {}
+            ),
             "stations": stations,
             "notifier": notifier,
             "allow_larger": data["allow_larger"],
@@ -350,7 +397,9 @@ class PackstationActivity:
             self.alarms.pop(identifier, None)
             self.alarms[identifier] = alarm
             entries = {entry.data[CONF_PRIMARY_KEY]: entry for entry in configured}
-            for station_id in request["stations"]:
+            for station_id in (
+                [] if alarm.get("departure_pending") else request["stations"]
+            ):
                 coordinator = getattr(entries[station_id], "runtime_data", None)
                 if coordinator is None or not coordinator.last_update_success:
                     continue
@@ -367,6 +416,116 @@ class PackstationActivity:
         async with self._lock:
             self.alarms.pop(call.data["alarm_id"], None)
             await self._async_save_alarm()
+
+    @callback
+    def _sync_departure(self) -> None:
+        """Watch only searches awaiting a departure."""
+        self._departure.update(
+            {
+                alarm["departure_person"]
+                for alarm in self.alarms.values()
+                if alarm.get("status") == "waiting"
+                and alarm.get("departure_pending")
+                and alarm.get("departure_person")
+            }
+        )
+
+    @callback
+    def _queue_departure(self, person: str) -> None:
+        self.hass.async_create_task(self._async_departure(person))
+
+    async def _async_departure(self, person: str) -> None:
+        """Claim each armed search once, then evaluate its cached fresh data."""
+        matches = []
+        async with self._lock:
+            await self._async_expire_if_due()
+            now = dt_util.utcnow()
+            changed = False
+            configured = {
+                entry.data[CONF_PRIMARY_KEY]: entry
+                for entry in self.hass.config_entries.async_entries(DOMAIN)
+            }
+            for identifier, alarm in list(self.alarms.items()):
+                if (
+                    alarm.get("status") != "waiting"
+                    or not alarm.get("departure_pending")
+                    or alarm.get("departure_person") != person
+                ):
+                    continue
+                alarm.pop("departure_pending", None)
+                changed = True
+                deadline = self._alarm_deadline(alarm)
+                end = (
+                    departure_deadline(now)
+                    if alarm.get("continue_after_departure")
+                    else now
+                )
+                if deadline is not None:
+                    end = min(end, deadline)
+                candidates = []
+                for index, station_id in enumerate(alarm["stations"]):
+                    entry = configured.get(station_id)
+                    coordinator = getattr(entry, "runtime_data", None)
+                    if coordinator is None or not coordinator.last_update_success:
+                        continue
+                    data = coordinator.data
+                    if data is None or not data.is_fresh(now, coordinator.max_age):
+                        continue
+                    assignments, missing = allocate(
+                        alarm["sizes"],
+                        data.compartments,
+                        alarm.get("allow_larger", False),
+                    )
+                    access, _, _ = scheduled_access(data.station_hours, now)
+                    if missing or (
+                        alarm.get("require_access") and access not in ("open", "always")
+                    ):
+                        continue
+                    access_rank = (
+                        0
+                        if access in ("open", "always")
+                        else 1
+                        if access == "unknown"
+                        else 2
+                    )
+                    substitutions = sum(
+                        count
+                        for (size, slot), count in assignments.items()
+                        if size != slot
+                    )
+                    remaining = sum(
+                        max(
+                            0,
+                            (data.compartments.get(size) or 0)
+                            - sum(
+                                count
+                                for (_, slot), count in assignments.items()
+                                if slot == size
+                            ),
+                        )
+                        for size, requested in alarm["sizes"].items()
+                        if requested
+                    )
+                    score = (
+                        access_rank,
+                        substitutions,
+                        -remaining,
+                        -data.source_timestamp.timestamp(),
+                        index,
+                    )
+                    candidates.append((score, data))
+                if candidates:
+                    _, data = min(candidates, key=lambda candidate: candidate[0])
+                    match = self._claim(identifier, alarm, data, now)
+                    if match:
+                        matches.append(match)
+                alarm["expires_at"] = end.isoformat()
+                if self.alarms.get(identifier) is alarm and end <= now:
+                    alarm["status"] = "expired"
+            if changed:
+                await self._async_save_alarm()
+        if matches:
+            await asyncio.gather(*(self._async_deliver(match) for match in matches))
 
     @staticmethod
     def _alarm_deadline(alarm: dict) -> datetime | None:
@@ -421,6 +580,7 @@ class PackstationActivity:
 
     async def _async_save_alarm(self) -> None:
         self._schedule_deadline()
+        self._sync_departure()
         await self.store.async_save(self._snapshot())
         async_dispatcher_send(self.hass, SIGNAL_ALARM_UPDATED)
 
@@ -438,6 +598,15 @@ class PackstationActivity:
                 data.compartments,
                 today,
             )
+            count_changed = record_count_sample(
+                self.count_history.setdefault(data.primary_key, {}),
+                local,
+                data.compartments,
+                today,
+            )
+            if count_changed:
+                self._package_windows.pop(data.primary_key, None)
+            changed = count_changed or changed
             if changed:
                 self._windows.pop(data.primary_key, None)
             if data.total is not None:
@@ -470,6 +639,7 @@ class PackstationActivity:
     ) -> AlarmMatch | None:
         if (
             request.get("status") != "waiting"
+            or request.get("departure_pending")
             or data.primary_key not in request["stations"]
         ):
             return None
