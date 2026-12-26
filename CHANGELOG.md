@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add operating status, scheduled access, today's DHL utilization, total compartments and services as entities.
+- Show the operating status and total compartments in the station details of both cards.
+- Add icons that reflect the entity state and icons for the package-alarm actions.
+
 ## 0.7.0
 
 - Promote the tested 0.7.0b3 functionality to stable and preserve the collapsed card state if a dashboard update arrives at the same time.

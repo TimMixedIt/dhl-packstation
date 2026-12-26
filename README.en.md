@@ -14,7 +14,7 @@ This is an independent community project, not an official DHL product. See the v
 
 ## What it provides
 
-Each station becomes one device with seven entities:
+Each station becomes one device with twelve entities:
 
 | Entity | Purpose |
 | --- | --- |
@@ -22,6 +22,11 @@ Each station becomes one device with seven entities:
 | Total free compartments | The sum when all four counts are available, plus station coordinates and the local weekday trend |
 | DHL data timestamp | The time of DHL's live observation, plus reported weekday utilization, operation type, regular access times and mailbox collection times as attributes when available |
 | DHL data stale or missing | A diagnostic problem indicator for missing, old, or implausibly future-dated timestamps |
+| Operating status | In or out of operation as reported by DHL; the original wording is in the `dhl_status` attribute |
+| Accessible now | Whether DHL's regular weekly schedule allows access, with the next opening or closing time in `next_change`; public holidays are not considered |
+| DHL utilization today | DHL's expected utilization for the current weekday: low, medium or high |
+| Total compartments | All compartments of the locker, free or occupied, with the hardware model as an attribute |
+| Services | Number of services listed by DHL, with service and accessibility codes as attributes |
 
 One shared request per station runs every 15 minutes. Counts expire after 60 minutes by default, without waiting for the next HTTP request. Change the accepted age (30–1440 minutes) in the integration's options. This is a local freshness policy, not a DHL guarantee.
 

@@ -24,7 +24,7 @@ Für die manuelle Installation entpackst du das Installations-ZIP des Releases u
 
 ## Sensoren und Datenstand
 
-Pro Station legt die Integration ein Gerät mit sieben Entitäten an.
+Pro Station legt die Integration ein Gerät mit zwölf Entitäten an.
 
 | Entität | Inhalt |
 | --- | --- |
@@ -32,6 +32,11 @@ Pro Station legt die Integration ein Gerät mit sieben Entitäten an.
 | Freie Fächer gesamt | Summe bei vollständigen Fachzahlen sowie Standortkoordinaten und lokaler Wochentrend |
 | DHL-Datenstand | Zeitpunkt der DHL-Messung sowie, soweit verfügbar, Zugangszeiten, Bedienung, Briefkastenleerung und DHL-Wochenauslastung |
 | DHL-Daten veraltet oder fehlend | Diagnose für fehlende, zu alte oder unplausible Zeitstempel |
+| Betriebsstatus | In oder außer Betrieb laut DHL; der Originaltext steht im Attribut `dhl_status` |
+| Jetzt zugänglich | Zugang laut regulärem DHL-Wochenplan, mit nächster Öffnung oder Schließung in `next_change`; Feiertage sind nicht berücksichtigt |
+| DHL-Auslastung heute | Von DHL erwartete Auslastung für den aktuellen Wochentag: niedrig, mittel oder hoch |
+| Fächer insgesamt | Alle freien und belegten Fächer des Automaten, mit dem Modell als Attribut |
+| Services | Anzahl der von DHL gelisteten Services, mit Service- und Barrierefreiheits-Codes als Attribute |
 
 Home Assistant fragt pro Station alle 15 Minuten ab. Standardmäßig gelten Fachzahlen nach 60 Minuten als veraltet. Die Grenze lässt sich in den Integrationsoptionen auf 30 bis 1440 Minuten einstellen. Fehlende oder veraltete Fachzahlen erscheinen als **nicht verfügbar**. Eine gemeldete Null bedeutet **keine freien Fächer**. Die vier Fachsensoren und der Gesamtsensor unterstützen die Langzeitstatistik von Home Assistant.
 

@@ -70,11 +70,41 @@
       "free_total": {
         "name": "Free compartments total",
         "unit_of_measurement": "compartments"
+      },
+      "operating_status": {
+        "name": "Operating status",
+        "state": {
+          "in_operation": "In operation",
+          "out_of_operation": "Out of operation"
+        }
+      },
+      "utilization_today": {
+        "name": "DHL utilization today",
+        "state": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
+      },
+      "capacity": {
+        "name": "Total compartments",
+        "unit_of_measurement": "compartments"
+      },
+      "services": {
+        "name": "Services",
+        "unit_of_measurement": "services"
       }
     },
     "binary_sensor": {
       "stale_data": {
         "name": "DHL data stale or missing"
+      },
+      "accessible_now": {
+        "name": "Accessible now",
+        "state": {
+          "on": "Accessible",
+          "off": "Closed"
+        }
       }
     }
   },

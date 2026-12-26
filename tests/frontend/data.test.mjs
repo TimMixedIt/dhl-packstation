@@ -110,3 +110,15 @@ test("route links encode only verified station coordinates", async () => {
   station.entities.free_total.attributes.latitude = 91;
   assert.equal(directions(station, hass), "");
 });
+
+test("station details show only known operating states and numeric capacity", () => {
+  const station = fixture();
+  station.entities.operating_status = { state: "out_of_operation" };
+  station.entities.capacity = { state: "75" };
+  const html = singleView(station, {}, hass);
+  assert.match(html, /<dt>Betriebsstatus<\/dt><dd>Außer Betrieb<\/dd>/);
+  assert.match(html, /<dt>Fächer insgesamt<\/dt><dd>75<\/dd>/);
+  station.entities.operating_status = { state: "unknown" };
+  station.entities.capacity = { state: "unavailable" };
+  assert.doesNotMatch(singleView(station, {}, hass), /Betriebsstatus|Fächer insgesamt/);
+});

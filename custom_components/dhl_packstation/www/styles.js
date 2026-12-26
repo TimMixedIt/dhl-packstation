@@ -101,6 +101,7 @@ export const styles = `
   .station-profile > div { display:grid; grid-template-columns:minmax(84px,1fr) minmax(0,2fr); gap:8px; }
   .station-profile dt { color:var(--secondary-text-color,#666); }
   .station-profile dd { margin:0; overflow-wrap:anywhere; }
+  .station-profile .out_of_operation dd { font-weight:700; }
   .access-hours { list-style:none; margin:0; padding:0; display:grid; gap:3px; }
   .access-hours li { display:grid; grid-template-columns:minmax(48px,auto) minmax(0,1fr); column-gap:8px; font-variant-numeric:tabular-nums; }
   .collection-times .access-hours li { display:flex; flex-wrap:wrap; gap:0 5px; }
