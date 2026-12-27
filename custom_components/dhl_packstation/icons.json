@@ -1,0 +1,77 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "accessible_now": {
+        "default": "mdi:store-clock-outline",
+        "state": {
+          "on": "mdi:store-check-outline",
+          "off": "mdi:store-off-outline"
+        }
+      }
+    },
+    "sensor": {
+      "capacity": {
+        "default": "mdi:locker-multiple"
+      },
+      "free_l": {
+        "default": "mdi:size-l",
+        "state": {
+          "0": "mdi:close-box-outline"
+        }
+      },
+      "free_m": {
+        "default": "mdi:size-m",
+        "state": {
+          "0": "mdi:close-box-outline"
+        }
+      },
+      "free_s": {
+        "default": "mdi:size-s",
+        "state": {
+          "0": "mdi:close-box-outline"
+        }
+      },
+      "free_total": {
+        "default": "mdi:package-variant",
+        "state": {
+          "0": "mdi:package-variant-closed-remove"
+        }
+      },
+      "free_xl": {
+        "default": "mdi:size-xl",
+        "state": {
+          "0": "mdi:close-box-outline"
+        }
+      },
+      "operating_status": {
+        "default": "mdi:help-circle-outline",
+        "state": {
+          "in_operation": "mdi:check-circle-outline",
+          "out_of_operation": "mdi:alert-octagon-outline"
+        }
+      },
+      "services": {
+        "default": "mdi:format-list-checks"
+      },
+      "source_timestamp": {
+        "default": "mdi:clock-check-outline"
+      },
+      "utilization_today": {
+        "default": "mdi:gauge-empty",
+        "state": {
+          "high": "mdi:gauge-full",
+          "low": "mdi:gauge-low",
+          "medium": "mdi:gauge"
+        }
+      }
+    }
+  },
+  "services": {
+    "start_alarm": {
+      "service": "mdi:bell-ring-outline"
+    },
+    "stop_alarm": {
+      "service": "mdi:bell-off-outline"
+    }
+  }
+}

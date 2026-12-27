@@ -7,6 +7,7 @@ export const COPY = {
     total: "Frei gesamt", week: "Wochentrend", weekInfo: "Eigene Messungen: typischer Tageswert aus bis zu 8 Wochen. Mindestens zwei beobachtete Tage je Wochentag.",
     forecast: "DHL-Auslastung nach Wochentag", forecastInfo: "1 niedrig · 2 mittel · 3 hoch",
     forecastLevels: ["Keine Angabe", "Niedrige Auslastung", "Mittlere Auslastung", "Hohe Auslastung"],
+    operatingStatus: "Betriebsstatus", statuses: { in_operation: "In Betrieb", out_of_operation: "Außer Betrieb" }, capacity: "Fächer insgesamt",
     operation: "Bedienung", controls: { display: "Mit Display", app: "Ohne Display · per App", app_and_display: "Mit Display und App" },
     accessHours: "Zugangszeiten", openingHours: "Öffnungszeiten", unknownHours: "Keine Angabe", aroundClock: "Rund um die Uhr", nextDay: "Folgetag",
     collectionTimes: "Briefkastenleerung",
@@ -58,6 +59,7 @@ export const COPY = {
     total: "Total free", week: "Weekday trend", weekInfo: "Local observations: typical daily value over up to 8 weeks. At least two observed days per weekday.",
     forecast: "DHL utilization by weekday", forecastInfo: "1 low · 2 medium · 3 high",
     forecastLevels: ["No estimate", "Low utilization", "Medium utilization", "High utilization"],
+    operatingStatus: "Operating status", statuses: { in_operation: "In operation", out_of_operation: "Out of operation" }, capacity: "Total compartments",
     operation: "Operation", controls: { display: "With display", app: "App only · no display", app_and_display: "With display and app" },
     accessHours: "Access hours", openingHours: "Opening hours", unknownHours: "Not reported", aroundClock: "Open 24/7", nextDay: "next day",
     collectionTimes: "Mailbox collection",
@@ -146,14 +148,21 @@ export function nextCollectionLabel(station, now, dayLabel, labels) {
   return labels.nextCollection(`${day}, ${next.time}`);
 }
 
-function stationProfile(attributes, dayLabel, labels) {
+function stationFacts(station, labels) {
+  const operating = station.entities.operating_status?.state;
+  const capacity = station.entities.capacity?.state;
+  return (Object.hasOwn(labels.statuses, operating) ? `<div class="${operating}"><dt>${esc(labels.operatingStatus)}</dt><dd>${esc(labels.statuses[operating])}</dd></div>` : "")
+    + (/^\d+$/.test(capacity ?? "") ? `<div><dt>${esc(labels.capacity)}</dt><dd>${esc(capacity)}</dd></div>` : "");
+}
+
+function stationProfile(attributes, dayLabel, labels, facts) {
   const controls = attributes?.station_controls;
   const access = accessSchedule(attributes?.station_hours, labels);
   const times = access.always ? esc(labels.aroundClock) : access.times.some(Boolean)
     ? weeklyRows(access.times.map(time => time || labels.unknownHours), dayLabel) : esc(labels.unknownHours);
   const collection = weeklyRows(WEEKDAYS.map((_, day) =>
     collectionTimes(attributes?.collection_times, day).join(", ")), dayLabel);
-  return `<dl class="station-profile"><div><dt>${esc(labels.operation)}</dt><dd>${esc(Object.hasOwn(labels.controls, controls) ? labels.controls[controls] : labels.unknownHours)}</dd></div>
+  return `<dl class="station-profile">${facts}<div><dt>${esc(labels.operation)}</dt><dd>${esc(Object.hasOwn(labels.controls, controls) ? labels.controls[controls] : labels.unknownHours)}</dd></div>
     <div><dt>${esc(access.title)}</dt><dd>${times}</dd></div>
     ${collection ? `<div class="collection-times"><dt>${esc(labels.collectionTimes)}</dt><dd>${collection}</dd></div>` : ""}</dl>`;
 }
@@ -224,7 +233,7 @@ export function stationSummary(station, hass, showLocalTrend, navigation, prefer
     }).join("");
     weekly = `<section class="week"><h2>${esc(labels.week)}</h2><ul>${cells}</ul><p>${esc(labels.weekInfo)}</p></section>`;
   }
-  return `${sensor ? `<div class="station-summary"><span>${esc(labels.total)} <strong>${esc(total)}</strong></span>${directions(station, hass, navigation)}</div>` : ""}${stationProfile(source, dayLabel, labels)}${weekly}${windowPanel(station, hass, preference)}`;
+  return `${sensor ? `<div class="station-summary"><span>${esc(labels.total)} <strong>${esc(total)}</strong></span>${directions(station, hass, navigation)}</div>` : ""}${stationProfile(source, dayLabel, labels, stationFacts(station, labels))}${weekly}${windowPanel(station, hass, preference)}`;
 }
 
 export function coordinates(station) {

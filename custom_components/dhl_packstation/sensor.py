@@ -1,4 +1,4 @@
-"""Free compartments and the DHL observation timestamp."""
+"""Free compartments, the DHL observation timestamp and station details."""
 
 from datetime import datetime
 
@@ -11,13 +11,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .activity import SIGNAL_ALARM_UPDATED
+from .api import WEEKDAYS
 from .const import COMPARTMENTS
 from .coordinator import PackstationConfigEntry, PackstationCoordinator
 from .entity import PackstationEntity
+from .trip import STATION_TIMEZONE
 
 PARALLEL_UPDATES = 0
+UTILIZATION_LEVELS = {1: "low", 2: "medium", 3: "high"}
 
 
 async def async_setup_entry(
@@ -31,6 +35,10 @@ async def async_setup_entry(
             *(CompartmentSensor(entry.runtime_data, size) for size in COMPARTMENTS),
             SourceTimestampSensor(entry.runtime_data),
             TotalSensor(entry.runtime_data),
+            OperatingStatusSensor(entry.runtime_data),
+            UtilizationTodaySensor(entry.runtime_data),
+            CapacitySensor(entry.runtime_data),
+            ServicesSensor(entry.runtime_data),
         ]
     )
 
@@ -38,7 +46,6 @@ async def async_setup_entry(
 class CompartmentSensor(PackstationEntity, SensorEntity):
     """The exact number of free compartments for one size."""
 
-    _attr_icon = "mdi:package-variant"
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, coordinator: PackstationCoordinator, size: str) -> None:
@@ -137,3 +144,84 @@ class TotalSensor(CompartmentSensor):
                 self.hass, SIGNAL_ALARM_UPDATED, self.async_write_ha_state
             )
         )
+
+
+class OperatingStatusSensor(PackstationEntity, SensorEntity):
+    """Whether DHL reports the locker as in operation."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["in_operation", "out_of_operation"]
+    _attr_translation_key = "operating_status"
+
+    def __init__(self, coordinator: PackstationCoordinator) -> None:
+        super().__init__(coordinator, "operating_status")
+
+    @property
+    def native_value(self) -> str | None:
+        return self.coordinator.data.operating_status
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        """Keep DHL's wording available when it is not a known state."""
+        attrs = super().extra_state_attributes
+        attrs["dhl_status"] = self.coordinator.data.operating_status_raw
+        return attrs
+
+
+class UtilizationTodaySensor(PackstationEntity, SensorEntity):
+    """DHL's expected utilization for the station's current weekday."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(UTILIZATION_LEVELS.values())
+    _attr_translation_key = "utilization_today"
+
+    def __init__(self, coordinator: PackstationCoordinator) -> None:
+        super().__init__(coordinator, "utilization_today")
+
+    @property
+    def native_value(self) -> str | None:
+        weekday = WEEKDAYS[dt_util.utcnow().astimezone(STATION_TIMEZONE).weekday()]
+        level = (self.coordinator.data.weekday_utilization or {}).get(weekday)
+        return None if level is None else UTILIZATION_LEVELS[level]
+
+
+class CapacitySensor(PackstationEntity, SensorEntity):
+    """The total number of compartments, free or occupied."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "capacity"
+
+    def __init__(self, coordinator: PackstationCoordinator) -> None:
+        super().__init__(coordinator, "capacity")
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.data.capacity
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        attrs = super().extra_state_attributes
+        attrs["model"] = self.coordinator.data.model
+        return attrs
+
+
+class ServicesSensor(PackstationEntity, SensorEntity):
+    """The number of services, with DHL's codes as attributes."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "services"
+
+    def __init__(self, coordinator: PackstationCoordinator) -> None:
+        super().__init__(coordinator, "services")
+
+    @property
+    def native_value(self) -> int | None:
+        """An absent list is unknown, not a station without services."""
+        return len(self.coordinator.data.services) or None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        attrs = super().extra_state_attributes
+        attrs["services"] = list(self.coordinator.data.services)
+        attrs["accessibility"] = list(self.coordinator.data.accessibility)
+        return attrs

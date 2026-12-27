@@ -70,11 +70,41 @@
       "free_total": {
         "name": "Freie Fächer gesamt",
         "unit_of_measurement": "Fächer"
+      },
+      "operating_status": {
+        "name": "Betriebsstatus",
+        "state": {
+          "in_operation": "In Betrieb",
+          "out_of_operation": "Außer Betrieb"
+        }
+      },
+      "utilization_today": {
+        "name": "DHL-Auslastung heute",
+        "state": {
+          "low": "Niedrig",
+          "medium": "Mittel",
+          "high": "Hoch"
+        }
+      },
+      "capacity": {
+        "name": "Fächer insgesamt",
+        "unit_of_measurement": "Fächer"
+      },
+      "services": {
+        "name": "Services",
+        "unit_of_measurement": "Services"
       }
     },
     "binary_sensor": {
       "stale_data": {
         "name": "DHL-Daten veraltet oder fehlend"
+      },
+      "accessible_now": {
+        "name": "Jetzt zugänglich",
+        "state": {
+          "on": "Zugänglich",
+          "off": "Geschlossen"
+        }
       }
     }
   },

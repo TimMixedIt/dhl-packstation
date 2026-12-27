@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0b2
+
+- Add operating status, scheduled access, today's DHL utilization, total compartments and services as entities.
+- Show operating status and total compartments in the station details.
+- Add entity state icons and icons for the package-alarm actions.
+
 ## 0.8.0b1
 
 - Add optional station recommendations and a two-station drop-off plan to the overview card.
