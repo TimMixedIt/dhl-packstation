@@ -11,11 +11,16 @@ async def check_planning(page, artifact_dir):
     await page.clock.set_fixed_time(datetime(2026, 11, 13, 14, tzinfo=UTC))
     await page.evaluate("""() => {
         const hass = makeHass();
-        hass.states["sensor.renamed_189_free_total"].attributes.package_availability_history = [
+        const history = [
             {weekday:4,start:16,days:4,samples:[[3,5,0,1,3],[3,0,0,1,1]]},
             {weekday:5,start:12,days:4,samples:[[3,5,0,1,4]]},
             {weekday:5,start:14,days:4,samples:[[3,0,0,1,4]]}
         ];
+        window.planningHistoryReads = 0;
+        Object.defineProperty(
+            hass.states["sensor.renamed_189_free_total"].attributes, "package_availability_history",
+            {get(){ planningHistoryReads++; return history; }}
+        );
         hass.states["sensor.renamed_189_source_timestamp"].state = "2026-11-13T13:55:00Z";
         hass.states["sensor.renamed_182_source_timestamp"].state = "2026-11-13T13:52:00Z";
         window.planningConfig = {type:"custom:dhl-packstation-overview-card",
@@ -84,8 +89,10 @@ async def check_planning(page, artifact_dir):
     )
     insights = multi.locator("dhl-packstation-insights")
     heat = insights.locator("#heat")
+    assert await page.evaluate("planningHistoryReads") == 0
     await heat.locator("summary").click()
-    assert await heat.get_by_role("table").is_visible()
+    await heat.get_by_role("table").wait_for(state="visible")
+    assert await page.evaluate("planningHistoryReads") > 0
     assert await heat.get_by_text("75%", exact=True).is_visible()
     minimum = heat.locator('input[name="amount"]')
     await minimum.fill("6")
@@ -96,7 +103,7 @@ async def check_planning(page, artifact_dir):
     await heat.screenshot(path=str(artifact_dir / "packstation-heatmap.png"))
     best = insights.locator("#times")
     await best.locator("summary").click()
-    assert await best.get_by_text("Heute · 16–18").is_visible()
+    await best.get_by_text("Heute · 16–18").wait_for(state="visible")
     assert await best.get_by_text("Morgen · 12–14").is_visible()
     assert await best.get_by_text("2× M").is_visible()
     await best.screenshot(path=str(artifact_dir / "packstation-best-times.png"))
@@ -141,3 +148,37 @@ async def check_planning(page, artifact_dir):
             (await axe.run(document, {runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}}))
                 .violations.map(v=>({id:v.id, nodes:v.nodes.map(n=>n.target)}))""")
         assert not violations, json.dumps(violations)
+
+
+async def check_alarm_submit(page):
+    """Keep the request in flight across HA updates and repeated submits."""
+    await page.evaluate("""() => {
+        const hass = makeHass();
+        window.alarmSubmitCount = 0;
+        hass.callService = () => {
+            alarmSubmitCount++;
+            return new Promise(resolve => { window.completeAlarmSubmit = resolve; });
+        };
+        multi.hass = hass;
+        window.submitTestHass = hass;
+    }""")
+    tools = page.locator("dhl-packstation-overview-card dhl-packstation-tools")
+    await tools.get_by_role("button", name="Paketalarm").click()
+    form = tools.locator("form")
+    await form.get_by_label("M", exact=True).fill("1")
+    button = form.locator('button[type="submit"]')
+    await button.click()
+    assert await page.evaluate("alarmSubmitCount") == 1
+    await page.evaluate("""() => {
+        multi.hass = {
+            ...submitTestHass,
+            services: {notify: {...submitTestHass.services.notify, mobile_app_new_target: {}}},
+        };
+    }""")
+    assert await button.is_disabled()
+    await form.evaluate(
+        "form => form.dispatchEvent(new SubmitEvent('submit', {bubbles:true,cancelable:true}))"
+    )
+    assert await page.evaluate("alarmSubmitCount") == 1
+    await page.evaluate("completeAlarmSubmit()")
+    assert await button.is_enabled()

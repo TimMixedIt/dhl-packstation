@@ -551,3 +551,36 @@ async def test_alarm_subscription_exposes_recipients_only_to_admin(
     readonly = await hass_ws_client(hass, access_token=hass_read_only_access_token)
     await readonly.send_json_auto_id({"type": f"{DOMAIN}/subscribe_alarms"})
     assert not (await readonly.receive_json())["success"]
+
+
+async def test_notification_transport_failure_preserves_fresh_counts_and_retries(
+    hass, entry, mock_dhl, station
+):
+    """Report the latest occupancy even if the notification service fails."""
+    notifier = AsyncMock(side_effect=[OSError("test delivery unavailable"), None])
+    hass.services.async_register("notify", "mobile_app_test", notifier)
+    station["liveStatus"]["freeCompartmentsM"] = 0
+    mock_dhl.clear_requests()
+    mock_dhl.get(DETAIL_URL, json=station)
+    await setup(hass, entry)
+    await hass.services.async_call(
+        DOMAIN,
+        "start_alarm",
+        {"stations": [STATION], "m": 2, "notifier": "mobile_app_test"},
+        blocking=True,
+    )
+
+    station["liveStatus"]["freeCompartmentsM"] = 4
+    mock_dhl.clear_requests()
+    mock_dhl.get(DETAIL_URL, json=station)
+    runtime = entry.runtime_data
+    await runtime.async_refresh()
+    assert runtime.last_update_success
+    assert hass.states.get(entity_id(hass, "free_m")).state == "4"
+    assert hass.data[DOMAIN].alarm["status"] == "waiting"
+
+    await runtime.async_refresh()
+    assert notifier.await_count == 2
+    assert hass.data[DOMAIN].alarm["status"] == "matched"
+    await runtime.async_refresh()
+    assert notifier.await_count == 2

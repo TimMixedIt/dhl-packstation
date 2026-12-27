@@ -10,7 +10,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from planning_check import check_planning
+from planning_check import check_alarm_submit, check_planning
 from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -1150,6 +1150,16 @@ async def main():
             await check_planning(planning_page, artifact_dir)
             checks.append(
                 "optional recommendation, heatmap, best times, two-stop plan and compact cards"
+            )
+            submit_page = await browser.new_page()
+            submit_page.on("pageerror", lambda error: errors.append(str(error)))
+            await submit_page.goto(
+                f"http://127.0.0.1:{server.server_port}/tests/frontend/preview.html"
+            )
+            await submit_page.evaluate("window.ready")
+            await check_alarm_submit(submit_page)
+            checks.append(
+                "pending alarm submit survives HA state refresh without duplicates"
             )
             assert not errors, errors
             await browser.close()

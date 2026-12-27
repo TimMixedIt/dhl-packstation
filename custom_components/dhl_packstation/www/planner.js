@@ -60,13 +60,13 @@ export function recommendationView(recommendation, hass, config, now) {
     ${directions(station, hass, config.navigation)}`;
 }
 
-export function historicRates(station, demand, allowLarger) {
+export function historicRates(station, demand, allowLarger, includeWindow) {
   const history = station.entities.free_total?.attributes?.package_availability_history;
   if (!Array.isArray(history) || !hasDemand(demand)) return [];
   return history.flatMap(({ weekday, start, days, samples }) => {
     if (!Array.isArray(samples) || !Number.isInteger(weekday) || weekday < 0 || weekday > 6
       || !Number.isInteger(start) || start < 0 || start > 22 || start % 2
-      || !Number.isInteger(days) || days < 3) return [];
+      || !Number.isInteger(days) || days < 3 || (includeWindow && !includeWindow(weekday, start))) return [];
     let weight = 0;
     let matches = 0;
     for (const sample of samples) {
@@ -102,15 +102,19 @@ export function nextDropoffTimes(items, demand, options, now = new Date()) {
   const parts = Object.fromEntries(CLOCK.formatToParts(now).map(({ type, value }) => [type, value]));
   const day = DAYS.indexOf(parts.weekday);
   const minute = Number(parts.hour) * 60 + Number(parts.minute);
-  const candidates = items.filter(station => !isStationOutOfOperation(station))
-    .flatMap(station => historicRates(station, demand, options.allowLarger)
-    .flatMap(rate => {
-      const offset = (rate.weekday - day + 7) % 7;
+  const dayOffset = weekday => (weekday - day + 7) % 7;
+  const candidates = items.flatMap(station => {
+    if (isStationOutOfOperation(station)) return [];
+    const canVisit = (weekday, start) => {
+      const offset = dayOffset(weekday);
       const earliest = offset ? 0 : minute;
-      if (offset > 1 || !rate.percent || (rate.start + 2) * 60 <= earliest
-        || !accessDuring(station, rate.weekday, rate.start, earliest)) return [];
-      return [{ ...rate, offset, station }];
-    }));
+      return offset <= 1 && (start + 2) * 60 > earliest
+        && accessDuring(station, weekday, start, earliest);
+    };
+    return historicRates(station, demand, options.allowLarger, canVisit)
+      .filter(rate => rate.percent > 0)
+      .map(rate => ({ ...rate, offset: dayOffset(rate.weekday), station }));
+  });
   const best = [];
   for (const offset of [0, 1]) {
     const sorted = candidates.filter(rate => rate.offset === offset).sort((a, b) =>

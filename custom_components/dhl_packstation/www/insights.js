@@ -79,6 +79,9 @@ class PackstationInsights extends HTMLElement {
     this._size = "m";
     this._amount = 1;
     this._ownDemand = {};
+    this.shadowRoot.addEventListener("toggle", ({ target }) => {
+      if (target.open && target.matches("#heat, #times") && !target.hasAttribute("data-rendered")) this._render();
+    }, true);
     this.shadowRoot.addEventListener("change", event => {
       const field = event.target;
       if (field.name === "station") this._station = field.value;
@@ -102,24 +105,26 @@ class PackstationInsights extends HTMLElement {
     const external = hasDemand(this._demand);
     const demand = external ? this._demand : this._ownDemand;
     const allowLarger = external ? this._allowLarger : Boolean(this._ownAllowLarger);
-    const isOpen = id => this.shadowRoot.getElementById(id)?.open ? "open" : "";
-    const html = `<style>${styles}</style>${this._config.show_availability_heatmap ? `
-      <details id="heat" ${isOpen("heat")}><summary>${labels.heatmap}</summary>
+    const heatOpen = this.shadowRoot.getElementById("heat")?.open;
+    const timesOpen = this.shadowRoot.getElementById("times")?.open;
+    const heatBody = this._config.show_availability_heatmap && heatOpen ? `
         <div class="controls">
           <label>${labels.station}<select name="station">${this._items.map(item => `<option value="${esc(item.id)}" ${item.id === station.id ? "selected" : ""}>${esc(planningStationName(item))}</option>`).join("")}</select></label>
           <label>${labels.size}<select name="size">${SIZES.map(size => `<option value="${size}" ${size === this._size ? "selected" : ""}>${size.toUpperCase()}</option>`).join("")}</select></label>
           <label>${labels.count}<input type="number" name="amount" min="1" max="99" value="${this._amount}"></label>
         </div>
         ${heatmap(station, this._hass, this._size, this._amount, labels)}
-        <p class="note">${labels.historical}</p>
-      </details>` : ""}${this._config.show_best_dropoff_times ? `
-      <details id="times" ${isOpen("times")}><summary>${labels.best}</summary>
+        <p class="note">${labels.historical}</p>` : "";
+    const timesBody = this._config.show_best_dropoff_times && timesOpen ? `
         ${external ? `<p class="request">${SIZES.filter(size => demand[size] > 0).map(size => `${demand[size]}× ${size.toUpperCase()}`).join(" · ")}</p>` : `
           <fieldset class="amounts"><legend>${labels.demand}</legend><div>${SIZES.map(size => `<label>${size.toUpperCase()}<input name="${size}" type="number" min="0" max="99" value="${demand[size] || 0}"></label>`).join("")}</div></fieldset>
           <label class="checkbox"><input type="checkbox" name="larger" ${allowLarger ? "checked" : ""}>${labels.larger}</label>`}
         ${this._dropoffView(demand, allowLarger, labels)}
-        <p class="note">${labels.historical} ${labels.schedule}</p>
-      </details>` : ""}`;
+        <p class="note">${labels.historical} ${labels.schedule}</p>` : "";
+    const html = `<style>${styles}</style>${this._config.show_availability_heatmap ? `
+      <details id="heat" ${heatOpen ? "open data-rendered" : ""}><summary>${labels.heatmap}</summary>${heatBody}</details>` : ""}
+      ${this._config.show_best_dropoff_times ? `
+      <details id="times" ${timesOpen ? "open data-rendered" : ""}><summary>${labels.best}</summary>${timesBody}</details>` : ""}`;
     if (html === this._html) return;
     const focus = this.shadowRoot.activeElement;
     const section = focus?.closest("details")?.id;

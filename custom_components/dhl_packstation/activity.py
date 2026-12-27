@@ -754,8 +754,13 @@ class PackstationActivity:
                 payload,
                 blocking=True,
             )
-        except HomeAssistantError:
-            _LOGGER.warning("Could not deliver package alarm for %s", data.primary_key)
+        except Exception as err:
+            # Notification service failures must not mark the DHL update as failed.
+            _LOGGER.warning(
+                "Could not deliver package alarm for %s (%s)",
+                data.primary_key,
+                type(err).__name__,
+            )
             async with self._lock:
                 if self.alarms.get(match.id) is match.matched:
                     self.alarms[match.id] = request

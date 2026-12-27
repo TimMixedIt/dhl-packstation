@@ -285,6 +285,7 @@ class PackstationTools extends HTMLElement {
 
   async _submit(event) {
     event.preventDefault();
+    if (this._submitting) return;
     const labels = COPY[language(this._hass)];
     const parallel = Array.isArray(this._parallelAlarms);
     const active = parallel ? Boolean(this._alarm.id) : ["waiting", "matched"].includes(this._alarm.status);
@@ -315,8 +316,7 @@ class PackstationTools extends HTMLElement {
         if (this._chosenTemplate) payload.title = this._chosenTemplate;
       }
     }
-    const button = event.submitter;
-    if (button) button.disabled = true;
+    this._setSubmitting(true);
     try {
       if (!active) payload.navigation = navigationApps(this._navigation);
       await this._hass.callService("dhl_packstation", active ? "stop_alarm" : "start_alarm", payload);
@@ -326,8 +326,14 @@ class PackstationTools extends HTMLElement {
       this._feedback(labels.error);
     } finally {
       this._pendingAlarm = null;
-      if (button) button.disabled = false;
+      this._setSubmitting(false);
     }
+  }
+
+  _setSubmitting(submitting) {
+    this._submitting = submitting;
+    const current = this.shadowRoot.querySelector('button[type="submit"]');
+    if (current) current.disabled = submitting;
   }
 
   _syncPanels() {
@@ -418,6 +424,7 @@ class PackstationTools extends HTMLElement {
           editing: this._editingTemplate, name: this._templateName, deadline, expired: this._alarm.status === "expired", compact: this._templateCompact && Boolean(draft),
           alarms, selectedAlarm: this._selectedAlarm, recipient, people, departurePending: this._alarm.departure_pending }) : ""}
       ${this._showMap ? mapPanel(labels, mapItems, this._hass, this._navigation) : ""}`;
+    if (this._submitting) this._setSubmitting(true);
     this._mapEntities = mapItems.map(item => ({ entity: item.entities.free_total.entityId, name: item.customName || stationName(item), label_mode: "state" }));
     if (locations === this._locations && this._map) this.shadowRoot.querySelector(".map-content")?.append(this._map);
     else this._map = null;

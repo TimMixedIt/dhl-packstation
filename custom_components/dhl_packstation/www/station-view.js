@@ -136,9 +136,18 @@ function accessSchedule(hours, labels) {
   return { always, times, title: hours?.kind === "opening" ? labels.openingHours : labels.accessHours };
 }
 
-export function weekdayLabel(hass) {
-  const days = new Intl.DateTimeFormat(language(hass), { weekday: "short", timeZone: "UTC" });
-  return index => days.format(new Date(Date.UTC(2026, 0, 5 + index)));
+const weekdayLabels = new Map();
+const berlinWeekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Europe/Berlin" });
+
+export function weekdayLabel(hass, width = "short") {
+  const lang = language(hass);
+  const key = `${lang}:${width}`;
+  if (!weekdayLabels.has(key)) {
+    const format = new Intl.DateTimeFormat(lang, { weekday: width, timeZone: "UTC" });
+    const names = WEEKDAYS.map((_, day) => format.format(new Date(Date.UTC(2026, 0, 5 + day))));
+    weekdayLabels.set(key, index => names[index]);
+  }
+  return weekdayLabels.get(key);
 }
 
 export function nextCollectionLabel(station, now, dayLabel, labels) {
@@ -176,8 +185,7 @@ function stationProfile(attributes, dayLabel, labels, facts) {
 }
 
 function currentWeekday() {
-  const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Europe/Berlin" })
-    .format(new Date()).toLowerCase();
+  const weekday = berlinWeekday.format(new Date()).toLowerCase();
   return Math.max(0, WEEKDAYS.indexOf(weekday));
 }
 
@@ -196,7 +204,7 @@ function windowPanel(station, hass, preference) {
   const lang = language(hass), labels = COPY[lang];
   const size = preference?.size ?? "m";
   const weekday = preference?.weekday ?? currentWeekday();
-  const dayName = new Intl.DateTimeFormat(lang, { weekday: "long", timeZone: "UTC" });
+  const dayName = weekdayLabel(hass, "long");
   return `<details class="size-pattern" data-pattern-station="${esc(station.id)}" ${preference?.open ? "open" : ""}>
     <summary>${esc(labels.timeWindows)}<span aria-hidden="true">⌄</span></summary>
     <div class="pattern-body">
@@ -205,7 +213,7 @@ function windowPanel(station, hass, preference) {
           ${SIZES.map(value => `<option value="${value}" ${value === size ? "selected" : ""}>${value.toUpperCase()}</option>`).join("")}
         </select></label>
         <label>${esc(labels.windowDay)}<select name="weekday">
-          ${WEEKDAYS.map((_, day) => `<option value="${day}" ${day === weekday ? "selected" : ""}>${esc(dayName.format(new Date(Date.UTC(2026, 0, 5 + day))))}</option>`).join("")}
+          ${WEEKDAYS.map((_, day) => `<option value="${day}" ${day === weekday ? "selected" : ""}>${esc(dayName(day))}</option>`).join("")}
         </select></label>
       </div>
       <div class="window-rows" aria-live="polite">${windowRows(station, hass, preference)}</div>
@@ -232,10 +240,11 @@ export function stationSummary(station, hass, showLocalTrend, navigation, prefer
     }).join("");
     weekly = `<section class="week forecast"><h2>${esc(labels.forecast)}</h2><ul>${cells}</ul><p>${esc(labels.forecastInfo)}</p></section>`;
   } else if (showLocalTrend && Array.isArray(week) && week.length === WEEKDAYS.length) {
+    const numbers = new Intl.NumberFormat(language(hass));
     const cells = week.map((day, index) => {
       const value = typeof day?.typical === "number" && Number.isFinite(day.typical) ? day.typical : null;
       const category = value === null ? "missing" : value >= 6 ? "many" : value > 0 ? "few" : "none";
-      const number = value === null ? "–" : new Intl.NumberFormat(language(hass)).format(value);
+      const number = value === null ? "–" : numbers.format(value);
       const name = dayLabel(index);
       return `<li class="${category}" aria-label="${esc(`${name}, ${labels[category]}, ${number}`)}"><span>${esc(name)}</span><span class="trend-value">${esc(number)}</span></li>`;
     }).join("");
