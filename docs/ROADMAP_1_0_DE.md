@@ -7,9 +7,14 @@ Ziel ist eine stabile HACS-Version, die vorhandene Stationen, Entitäten, Dashbo
 | 1. Code und Zuverlässigkeit | Erledigt | Dashboard berechnet historische Werte bei Bedarf. Fehler beim Senden einer Benachrichtigung beeinträchtigen den Sensorstatus nicht. Die [GitHub-Prüfungen des Qualitätsstands](https://github.com/TimMixedIt/dhl-packstation/actions/runs/52036217183) sind grün. |
 | 2. Installation, Upgrade und Rückkehr | Erledigt | Mit HA 2026.11.1 aus dem Paket installiert. 0.7.0 → 0.8.0b3 → Neustart → 0.7.0 erfolgreich. Vorhandene Geräte- und Entitäts-IDs, bisherige Historie und ein wartender Standardalarm blieben erhalten. |
 | 3. DHL-Daten und Ausfälle | Teilweise geprüft | Packstation, Poststation und DeinFach haben in der Live-Stichprobe gültige Fachzahlen und DHL-Wochentagswerte geliefert. Fehlende Werte, Fehlerantworten, Fristen und Erholung sind automatisiert geprüft. Den Feldbetrieb über 48 Stunden im [Praxistestplan](TESTPLAN_DE.md) dokumentieren. |
-| 4. HACS-Beta und iPhone | Offen | Installation und Rückkehr aus dem HACS-Katalog praktisch bestätigen. Am iPhone den Alarm „Beim Losfahren“ mit einem realen Verlassen der Heimzone prüfen. Erwartet werden genau ein Push bei passenden Fächern und die richtige Station beim Öffnen der Navigation. |
+| 4. HACS-Beta und iPhone | Beta veröffentlicht, iPhone offen | Die [Beta 0.8.0b3](https://github.com/TimMixedIt/dhl-packstation/releases/tag/0.8.0b3) ist verfügbar. Der HA-Marketplace hat den Katalogeintrag gefunden und Installation, Update und Rückkehr ausgeführt. Am iPhone den Alarm „Beim Losfahren“ mit einem realen Verlassen der Heimzone prüfen. Erwartet werden genau ein Push bei passenden Fächern und die richtige Station beim Öffnen der Navigation. |
 | 5. Stable 0.8.0 | Offen | Ergebnisse der Beta auswerten, etwaige Fehler beheben, Release-PR über die Repository-Prüfungen zusammenführen und das veröffentlichte HACS-Paket verifizieren. |
 | 6. Version 1.0.0 | Offen | 0.8.0 im Alltag bestätigen. Einrichtung, Kartenauswahl, Paketalarme, Datenquellen und Rückkehr zur vorherigen Version dokumentieren. Die Prüfergebnisse der 1.0 im Release festhalten. |
+
+## Kompatibilität für 1.0
+
+- Stationen bleiben über ihre gespeicherten DHL-Kennungen mit vorhandenen Geräten und Entitäten verbunden. Bestehende Dashboards und Automationen können die [dokumentierten Sensoren, Kartentypen und Alarmauslöser](../README.md) weiterverwenden.
+- Optionale Kartenansichten und der Alarm beim Losfahren bleiben einzeln wählbar. Wenn DHL keine aktuellen Fächer meldet, sind die Fachzahlen nicht verfügbar. Die [Quellen und die Grenzen der Daten](SOURCES.md) sind dokumentiert.
 
 ## Für den Test auf dem iPhone
 
@@ -25,5 +30,7 @@ Im Marketplace **Erneut herunterladen** wählen, Version **0.7.0** auswählen un
 
 ## Testprotokoll
 
+- Alle sechs [GitHub-Jobs für 0.8.0b3](https://github.com/TimMixedIt/dhl-packstation/actions/runs/52037203607) sind grün. Getestet wurden HA 2026.10.4 und 2026.11.1, Chromium, WebKit, hassfest und HACS. Das öffentlich heruntergeladene Installations-ZIP stimmt mit dem geprüften Release-Paket überein.
+- Der integrierte Marketplace von HA 2026.11.1 fand den öffentlichen Repository-Eintrag, installierte 0.7.0, aktualisierte auf 0.8.0b3 und installierte anschließend wieder 0.7.0. Der Test nutzte den Marketplace-Installer einer isolierten Instanz.
 - Isolierter Home Assistant Core 2026.11.1 mit persistenter Konfiguration und nachgestellten DHL-Antworten. Die frische Beta-Installation, das Update, der Neustart und der Rückweg bestanden. Alle sieben vorher vorhandenen Entitätszuordnungen und die Geräte-ID blieben gleich. Das HA-Frontend lieferte seine registrierten Kartenmodule per HTTP aus. Ein simuliertes HTTP 503 setzte die Fachzahlen auf „nicht verfügbar“, und nach Wiederherstellung erschienen sie erneut. Der Abfahrtsalarm blieb über den Neustart gespeichert und wurde vor dem Rückweg gestoppt.
 - Live-Stichprobe beim DHL-Standortfinder für [Packstation 189](https://www.dhl.de/int-postfinder/webservice/rest/v1/locationByPrimaryKeyPF/1-67141189), [Poststation 701](https://www.dhl.de/int-postfinder/webservice/rest/v1/locationByPrimaryKeyPF/1-53879701) und [DeinFach 606](https://www.dhl.de/int-postfinder/webservice/rest/v1/locationByPrimaryKeyPF/13-27777606). Alle drei Antworten enthielten vier Fachzahlen inklusive gemeldeter Nullwerte, einen Quellzeitstempel und sieben Auslastungswerte.
