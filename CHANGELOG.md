@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.8.0b3
 
 - Load historical dashboard calculations on demand and speed up station overview rendering.
 - Keep fresh DHL counts available when notification delivery fails, and prevent duplicate alarm submissions during dashboard refreshes.
+
+- Document the path to 1.0, beta checks and the rollback procedure.
 
 **Field-test note.** Automated coverage includes the departure alarm. Delivery of the departure push and its navigation link still need to be verified on a real iPhone.
 

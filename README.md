@@ -140,7 +140,7 @@ uv pip install --python .venv/bin/python --group dev
 node --test tests/frontend/*.test.mjs
 ```
 
-[Praxistestplan](docs/TESTPLAN_DE.md) · [Release-Checkliste](docs/RELEASE_CHECKLIST.md)
+[Road to 1.0](docs/ROADMAP_1_0_DE.md) · [Praxistestplan](docs/TESTPLAN_DE.md) · [Release-Checkliste](docs/RELEASE_CHECKLIST.md)
 
 ## Lizenz
 
