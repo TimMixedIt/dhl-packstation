@@ -17,7 +17,7 @@
 - [x] Confirm that the documentation and issue tracker links actually resolve after repository creation.
 - [x] Run GitHub Actions on the exact release commit; hassfest and HACS validation passed with no `ignore` settings: [0.2.0 validation](https://github.com/TimMixedIt/dhl-packstation/actions/runs/44558665600).
 - [x] Publish a full, non-prerelease GitHub release matching `manifest.json`: [0.2.0](https://github.com/TimMixedIt/dhl-packstation/releases/tag/0.2.0). A successful automated release check alone does not satisfy the stable-release review requirement.
-- [ ] Check a fresh Marketplace/HACS catalog install and update.
+- [x] Check a fresh Marketplace catalog install, update and rollback in an isolated Home Assistant instance. See the [1.0 test log](ROADMAP_1_0_DE.md#testprotokoll).
 
 ## Catalog submission
 
@@ -29,4 +29,4 @@
 - [x] HACS maintainer approval and merge: [#14061](https://github.com/hacs/default/pull/14061), merged on 2026-11-19.
 - [x] Update the English and German installation instructions after catalog admission, as requested in the approval review.
 
-Stable release 0.2.0 passed automated validation and was accepted into the default catalog. The full field-test plan and a fresh installation/update check remain open; catalog acceptance does not complete them.
+Stable release 0.2.0 passed automated validation and was accepted into the default catalog. The open field checks for upcoming releases are tracked in the [roadmap to 1.0](ROADMAP_1_0_DE.md).

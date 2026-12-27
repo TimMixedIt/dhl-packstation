@@ -130,7 +130,7 @@ export function status(station) {
 }
 
 export function availableCount(station, size) {
-  if (!["fresh", "partial"].includes(status(station))) return null;
+  if (station.entities.stale_data?.state !== "off") return null;
   return count(station.entities[`free_${size}`]);
 }
 
@@ -140,21 +140,33 @@ export function countLabel(value, exact, labels) {
   return value > 5 && !exact ? labels.many : `${value} ${labels.unit}`;
 }
 
+const timestamps = new Map();
+const relativeTimes = new Map();
+
 export function timestamp(station, hass) {
   const raw = station.entities.source_timestamp?.state;
   if (!raw || !Number.isFinite(Date.parse(raw))) return null;
-  const formatted = new Intl.DateTimeFormat(language(hass), {
-    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
-    timeZone: hass?.config?.time_zone || "Europe/Berlin",
-  }).format(new Date(raw));
-  return formatted + (language(hass) === "de" ? " Uhr" : "");
+  const lang = language(hass);
+  const timeZone = hass?.config?.time_zone || "Europe/Berlin";
+  const key = `${lang}:${timeZone}`;
+  if (!timestamps.has(key)) {
+    timestamps.set(key, new Intl.DateTimeFormat(lang, {
+      day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+      timeZone,
+    }));
+  }
+  return timestamps.get(key).format(new Date(raw)) + (lang === "de" ? " Uhr" : "");
 }
 
 export function relativeTimestamp(station, hass, now) {
   const observed = Date.parse(station.entities.source_timestamp?.state);
   if (!Number.isFinite(observed)) return text(hass).noTimestamp;
   const minutes = Math.max(0, Math.floor((now.getTime() - observed) / 60_000));
-  const formatter = new Intl.RelativeTimeFormat(language(hass), { numeric: "auto", style: "short" });
+  const lang = language(hass);
+  if (!relativeTimes.has(lang)) {
+    relativeTimes.set(lang, new Intl.RelativeTimeFormat(lang, { numeric: "auto", style: "short" }));
+  }
+  const formatter = relativeTimes.get(lang);
   if (minutes < 60) return formatter.format(-minutes, "minute");
   if (minutes < 1440) return formatter.format(-Math.floor(minutes / 60), "hour");
   return formatter.format(-Math.floor(minutes / 1440), "day");
@@ -164,8 +176,8 @@ export function validateConfig(config, overview) {
   if (!config || typeof config !== "object") throw new Error("Card configuration is required");
   if (config.station !== undefined && (typeof config.station !== "string" || !config.station.trim())) throw new Error("station must be a station identifier");
   if (config.title !== undefined && typeof config.title !== "string") throw new Error("title must be text");
-  const switches = ["show_exact", "show_disclaimer", "show_title", "collapsible"];
-  if (overview) switches.push("show_package_alarm", "show_station_map", "show_quick_status", "show_access_hours", "show_collection_times", "show_last_updated", "relative_last_updated", ...COLUMNS.map(columnSetting));
+  const switches = ["show_exact", "show_disclaimer", "show_title", "collapsible", "show_availability_heatmap"];
+  if (overview) switches.push("show_recommendation", "show_best_dropoff_times", "show_split_suggestion", "show_package_alarm", "show_station_map", "show_quick_status", "show_access_hours", "show_collection_times", "show_last_updated", "relative_last_updated", ...COLUMNS.map(columnSetting));
   for (const key of switches) {
     if (config[key] !== undefined && typeof config[key] !== "boolean") throw new Error(`${key} must be true or false`);
   }

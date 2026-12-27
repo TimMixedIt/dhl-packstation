@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.8.0
+
+- Add optional station recommendations, comparisons for a two-stop drop-off, a weekly heatmap, and historical drop-off windows for the full package request.
+- Add a compact multi-station card and a single-station drop-off tile.
+- Start a package alarm when a tracked person leaves home, with an optional 30-minute follow-up search.
+- Add entities for operating status, scheduled access, today's DHL utilization, total compartment capacity, and services. Exclude stations reported out of operation from planning and alarms. Includes [PR #12](https://github.com/TimMixedIt/dhl-packstation/pull/12).
+- Calculate historical dashboard views on demand, improve station overview rendering, and keep fresh counts available when notification delivery fails. Prevent duplicate alarm submissions during dashboard refreshes.
+
+**Field-test note.** On HA 2026.10.4 and 2026.11.1, the native Mobile App integration sent a single notification with the expected directions to a local test endpoint. Receipt and opening the route on a physical iPhone are pending. The 48-hour field run continues on the tested beta build.
+
+## 0.8.0b3
+
+- Load historical dashboard calculations on demand and speed up station overview rendering.
+- Keep fresh DHL counts available when notification delivery fails, and prevent duplicate alarm submissions during dashboard refreshes.
+
+- Document the path to 1.0, beta checks and the rollback procedure.
+
+**Field-test note.** Automated coverage includes the departure alarm. Delivery of the departure push and its navigation link still need to be verified on a real iPhone.
+
+## 0.8.0b2
+
+- Add operating status, scheduled access, today's DHL utilization, total compartments and services as entities.
+- Show operating status and total compartments in the station details.
+- Add entity state icons and icons for the package-alarm actions.
+- Use DHL's explicit access hours for the access entity and update the utilization entity at midnight in Germany.
+- Exclude stations explicitly reported out of operation from active package planning and alarms.
+- Add capacity and services as diagnostic entities that users can enable when needed.
+
+## 0.8.0b1
+
+- Add optional station recommendations and a two-station drop-off plan to the overview card.
+- Add an optional weekly heatmap and historical drop-off windows for the full package request.
+- Add a compact multi-station card and a single-station delivery tile.
+- Let individual package alarms check availability when a selected person leaves home, with an optional 30-minute follow-up search.
+
 ## 0.7.0
 
 - Promote the tested 0.7.0b3 functionality to stable and preserve the collapsed card state if a dashboard update arrives at the same time.

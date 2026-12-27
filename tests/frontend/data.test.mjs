@@ -110,3 +110,27 @@ test("route links encode only verified station coordinates", async () => {
   station.entities.free_total.attributes.latitude = 91;
   assert.equal(directions(station, hass), "");
 });
+
+test("station details show only known operating states and numeric capacity", () => {
+  const station = fixture();
+  station.entities.operating_status = { state: "out_of_operation" };
+  station.entities.capacity = { state: "75" };
+  const html = singleView(station, {}, hass);
+  assert.match(html, /<dt>Betriebsstatus<\/dt><dd>Außer Betrieb<\/dd>/);
+  assert.match(html, /<dt>Fächer insgesamt<\/dt><dd>75<\/dd>/);
+  station.entities.operating_status = { state: "unknown" };
+  station.entities.capacity = { state: "unavailable" };
+  assert.doesNotMatch(singleView(station, {}, hass), /Betriebsstatus|Fächer insgesamt/);
+});
+
+test("station status from the timestamp prevents a false match and remains visible without diagnostics", async () => {
+  const { packageFit } = await import("../../custom_components/dhl_packstation/www/station-view.js");
+  const station = fixture();
+  station.entities.source_timestamp.attributes = { operating_status: "out_of_operation", capacity: 75 };
+  assert.deepEqual(packageFit(station, { m: 2 }), {state: "out_of_operation"});
+  assert.equal(packageFit(station, {}), null);
+  assert.match(overviewView([station], {}, hass), /class="compare-label out_of_operation"/);
+  assert.match(singleView(station, {}, hass), /Fächer insgesamt<\/dt><dd>75/);
+  station.entities.source_timestamp.attributes.operating_status = "in_operation";
+  assert.deepEqual(packageFit(station, { m: 2 }), {state: "fits"});
+});

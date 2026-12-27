@@ -14,7 +14,7 @@ This is an independent community project, not an official DHL product. See the v
 
 ## What it provides
 
-Each station becomes one device with seven entities:
+Each station becomes one device with twelve entities. You can enable the two optional diagnostics, **Total compartments** and **Services**, in Home Assistant.
 
 | Entity | Purpose |
 | --- | --- |
@@ -22,10 +22,17 @@ Each station becomes one device with seven entities:
 | Total free compartments | The sum when all four counts are available, plus station coordinates and the local weekday trend |
 | DHL data timestamp | The time of DHL's live observation, plus reported weekday utilization, operation type, regular access times and mailbox collection times as attributes when available |
 | DHL data stale or missing | A diagnostic problem indicator for missing, old, or implausibly future-dated timestamps |
+| Operating status | In or out of operation as reported by DHL; the original wording is in the `dhl_status` attribute |
+| Accessible now | Whether DHL's regular weekly schedule allows access, with the next opening or closing time in `next_change`; public holidays are not considered |
+| DHL utilization today | DHL's expected utilization for the current weekday: low, medium or high |
+| Total compartments (optional) | All compartments of the locker, free or occupied, with the hardware model as an attribute |
+| Services (optional) | Number of services listed by DHL, with service and accessibility codes as attributes |
 
 One shared request per station runs every 15 minutes. Counts expire after 60 minutes by default, without waiting for the next HTTP request. Change the accepted age (30–1440 minutes) in the integration's options. This is a local freshness policy, not a DHL guarantee.
 
 Missing or invalid counts become unavailable individually. Missing, invalid, or old timestamps make the compartment counts unavailable. A network error makes every entity unavailable until a successful update. The timestamp remains visible when a successful response contains old data. Up to five minutes of forward clock skew is tolerated. On HTTP 429 the integration waits at least 15 minutes and honors a longer `Retry-After`, in either seconds or HTTP-date form.
+
+Locker access remains unknown when DHL reports only the shop's opening hours. Today's utilization updates at midnight in Germany. When DHL explicitly reports a station out of operation, it is excluded from recommendations, split plans, and package alarms.
 
 ## Requirements
 
@@ -41,7 +48,7 @@ Open **DHL Packstation** with the button or find it under **Settings → Marketp
 
 Enter the station's postal code and number. Leave the station number empty to search for nearby Packstations, Poststations and DeinFach lockers. You can filter by station type or display availability and see the operating mode when DHL reports it. Stations already set up are hidden from the results. Setup uses the public DHL location finder and requires no DHL account or developer key.
 
-To upgrade from a beta or older release, select **0.7.0** in the version picker if needed, restart Home Assistant and reload the dashboard. Existing station entries, entity IDs and card settings carry over.
+To upgrade from a beta or older release, select **0.8.0** in the version picker if needed, restart Home Assistant and reload the dashboard. Existing station entries, entity IDs and card settings carry over.
 
 ### Manual ZIP installation
 
@@ -55,7 +62,7 @@ No YAML configuration is used. If you tried the earlier REST example, remove tha
 
 ## Dashboard cards
 
-**Both cards are included and loaded automatically by the integration.** No second repository, card dependency, or manual resource entry is required. Reload your browser once after adding the integration so the new cards load. The integration never changes your dashboard automatically.
+**The integration includes and loads all four cards automatically.** No second repository, card dependency, or manual resource entry is required. Reload your browser once after adding the integration so the new cards load. The integration never changes your dashboard automatically.
 
 Edit a dashboard → Add card, then choose:
 
@@ -100,6 +107,14 @@ Enable **Show quick status** to see scheduled access, data age or the next regul
 
 Mark favorite stations in the editor and use the star in the overview to toggle the filter. If no favorite fits the package request, the comparison can reveal fitting alternatives. The counter covers every checked station and indicates when matches are hidden. The alarm still uses its own selected stations. To keep filters separate on otherwise identical cards, give each card a different `favorites_filter_key` in YAML.
 
+The card picker also includes **DHL Packstation · Kompakte Stationen** for a compact station list and **DHL Packstation · Abgabe-Kachel** for a single station with an optional package fit check.
+
+In the multi-station card editor, use **Features** to enable the **recommended station**, **best drop-off times** and **two-station split** independently. The single-station card also offers the **weekly heatmap** toggle. The new views are off by default. When the package alarm is hidden, enter your packages directly on the card.
+
+- The station recommendation considers fit, scheduled access, remaining compartments in the requested sizes and the age of the DHL data.
+- The two-station plan shows which packages to drop off at each stop when none of the considered stations can fit them all. Availability is based on the last reported counts.
+- The heatmap shows the historical fit rate for one size and quantity. Best drop-off times checks the complete package request at the same station. Both use simultaneous counts over up to eight weeks, with at least three dates per two-hour window. Full counts are recorded locally from the update onward.
+
 ## Package alarm, map and weekly trend
 
 The multi-station card compares free compartments by size in one row per station. Tap a station name to see its address, update time and directions.
@@ -114,7 +129,9 @@ The comparison ranks selected stations with fitting compartments and scheduled a
 
 Use **New search** to run another search while one is already waiting. Each search can have its own station selection, package sizes, recipient, and deadline. Switch between searches to check or stop them individually. Matched and expired searches stay in the list until you choose **Dismiss**. The shared list is visible to Home Assistant administrators.
 
-Automations can use `dhl_packstation.start_alarm` and `dhl_packstation.stop_alarm`. Use a separate `alarm_id` for each simultaneous search and pass the same ID when stopping it. Existing actions without an `alarm_id` continue to control the default search. Optionally pass a `navigation` list using `apple`, `google` and `osm`. Omitting the list keeps Apple Maps and Google Maps.
+Set **Start search** to **When leaving home** and choose a tracked person. The alarm checks on their next transition from home to another known location state. It can keep searching for up to 30 minutes afterwards, subject to the selected expiry. It only sends a notification if it finds a match.
+
+Automations can use `dhl_packstation.start_alarm` and `dhl_packstation.stop_alarm`. Use a separate `alarm_id` for each simultaneous search and pass the same ID when stopping it. Existing actions without an `alarm_id` continue to control the default search. To wait for departure, pass a `person.*` entity in `departure_person` and optionally set `continue_after_departure`. Optionally pass a `navigation` list using `apple`, `google` and `osm`. Omitting the list keeps Apple Maps and Google Maps.
 
 [Package search preview with sample data](docs/images/package-trip.png)
 

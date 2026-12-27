@@ -1,4 +1,4 @@
-import { COPY, stationSummary } from "./station-view.js";
+import { COPY, isStationOutOfOperation, stationSummary } from "./station-view.js";
 import { COLUMNS, SIZES, availableCount, columnLabel, columnVisible, count, countLabel, escapeHTML as esc, language, stationName, status, text, timestamp } from "./data.js";
 
 const icon = (body, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
@@ -32,10 +32,12 @@ function updated(station, hass) {
 export function singleView(station, config, hass, preference) {
   const labels = text(hass), state = status(station);
   return `<div class="body">
+    ${isStationOutOfOperation(station) ? `<p class="warning" role="status">${esc(COPY[language(hass)].out_of_operation)}</p>` : ""}
     ${state === "fresh" ? "" : `<p class="warning" role="status">${esc(labels[state])}</p>`}
     <div class="sizes-header"><h2>${esc(labels.sizes)}</h2><button class="info" data-action="info" aria-label="${esc(labels.info)}">${info}</button></div>
     <div class="grid">${SIZES.map((size) => compartment(station, size, config, labels)).join("")}</div>
     ${updated(station, hass)}${stationSummary(station, hass, true, config.navigation, preference)}
+    ${config.show_availability_heatmap ? '<div class="insights-slot"></div>' : ""}
     ${config.show_disclaimer !== false ? `<p class="note">${esc(labels.disclaimer)}</p>` : ""}
   </div>`;
 }
@@ -52,8 +54,17 @@ export function overviewView(items, config, hass, preferences = new Map()) {
     "minmax(0,1fr)",
     ...columns.map(column => `minmax(${column === "total" ? 44 : 30}px,9cqw)`),
   ].join(" ");
+  const localPlanner = (config.show_package_alarm === false || hass?.user?.is_admin === false)
+    && (config.show_recommendation || config.show_split_suggestion);
   return `<div class="overview">
+    ${localPlanner ? `<fieldset class="local-plan">
+      <legend>${esc(copy.sizes)}</legend>
+      <div>${SIZES.map(size => `<label>${size.toUpperCase()}<input name="${size}" type="number" min="0" max="99" value="0"></label>`).join("")}</div>
+      <label class="local-plan-option"><input name="larger" type="checkbox">${esc(copy.allowLarger)}</label>
+    </fieldset>` : ""}
     <div class="compare" style="--station-columns:${tracks}" role="region" aria-label="${esc(copy.comparison)}">
+      ${config.show_recommendation ? '<section class="station-recommendation recommendation" hidden></section>' : ""}
+      ${config.show_split_suggestion ? '<section class="station-recommendation split-suggestion" hidden></section>' : ""}
       <p class="compare-result" role="status" hidden></p>
       <button type="button" class="alternatives-button" data-action="alternatives" aria-expanded="false" hidden>${esc(copy.showAlternatives)}</button>
       <div class="compare-row compare-head"><div class="station-column-head"><span>${esc(copy.stationCol)}</span>${favoriteFilter}</div>${columns.map(column => `<span>${esc(columnLabel(column, labels))}</span>`).join("")}</div>
@@ -65,7 +76,8 @@ export function overviewView(items, config, hass, preferences = new Map()) {
         const accessibleName = station.customName ? `${name} · ${station.customName}` : name;
         const totalSensor = station.entities.free_total;
         const total = state === "fresh" ? count(totalSensor) : null;
-        const label = config.relative_last_updated && ["stale", "offline"].includes(state) ? "" :
+        const outage = isStationOutOfOperation(station);
+        const label = outage ? copy.out_of_operation : config.relative_last_updated && ["stale", "offline"].includes(state) ? "" :
           total === null ? labels[state] : showTotal || config.show_last_updated || config.relative_last_updated ? "" : `${total} ${labels.unit}`;
         const lastUpdate = config.relative_last_updated
           ? `<span class="overview-schedule overview-relative" title="${esc(updateLabel(station, hass))}" hidden>${clock}<span></span></span>`
@@ -82,7 +94,7 @@ export function overviewView(items, config, hass, preferences = new Map()) {
         return `<section class="station" ${favorites.has(station.id) ? "data-favorite" : ""} aria-label="${esc(accessibleName)}">
           <div class="compare-row"><button type="button" class="station-toggle" data-action="station-details" data-entity="${esc(station.id)}" aria-expanded="false" aria-controls="station-${index}">
             <span class="station-name">${favorites.has(station.id) ? `<span class="favorite-star" title="${esc(labels.favorite)}" aria-label="${esc(labels.favorite)}">★</span> ` : ""}${esc([meta.station_number, location].filter(Boolean).join(" · "))}</span>
-            <span class="compare-label ${state}" data-default="${esc(label)}" data-state="${state}">${esc(label)}</span>${chevron}
+            <span class="compare-label ${outage ? "out_of_operation" : state}" data-default="${esc(label)}" data-state="${outage ? "out_of_operation" : state}">${esc(label)}</span>${chevron}
             ${lastUpdate}
             ${quickStatus ? `<span class="overview-schedule station-quick" hidden></span>` : ""}
             ${config.show_access_hours ? `<span class="overview-schedule overview-access" title="${esc(copy.scheduleBasis)}" hidden></span>` : ""}
@@ -95,7 +107,9 @@ export function overviewView(items, config, hass, preferences = new Map()) {
           </div>
         </section>`;
       }).join("")}
-    </div>${config.show_disclaimer !== false ? `<p class="note">${esc(labels.disclaimer)}</p>` : ""}
+    </div>
+    ${config.show_availability_heatmap || config.show_best_dropoff_times ? '<div class="insights-slot"></div>' : ""}
+    ${config.show_disclaimer !== false ? `<p class="note">${esc(labels.disclaimer)}</p>` : ""}
   </div>`;
 }
 

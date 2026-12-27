@@ -52,6 +52,7 @@ NEARBY_LOCATION_TYPES = ",".join(STATION_TYPES)
 COLLECTION_REQUEST_TIMEOUT = 3
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 UTILIZATION_FIELDS = {f"packstn_utilization_{day}": day for day in WEEKDAYS}
+SERVICE_CODE = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
 TIME_OF_DAY = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
 
 
@@ -105,6 +106,44 @@ def _info_fields(other_info: object) -> dict[str, str]:
         and isinstance(field := item.get("type"), str)
         and isinstance(value := item.get("content"), str)
     }
+
+
+def _codes(values: object) -> tuple[str, ...]:
+    """Keep DHL's service and accessibility codes in a stable order."""
+    if not isinstance(values, list):
+        return ()
+    return tuple(
+        sorted(
+            {
+                value
+                for value in values
+                if isinstance(value, str) and SERVICE_CODE.fullmatch(value)
+            }
+        )
+    )
+
+
+def _raw_operating_status(live: dict[str, Any], fields: dict[str, str]) -> str | None:
+    """Prefer the live status and fall back to the station metadata."""
+    raw = live.get("operatingStatus")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    return fields.get("packstation_betriebsstatus", "").strip() or None
+
+
+def _operating_status(raw: str | None) -> str | None:
+    """Map DHL's wording to a stable state and leave unfamiliar text unknown."""
+    normalized = re.sub(r"[^a-zäöüß]", "", (raw or "").lower())
+    if normalized == "inbetrieb":
+        return "in_operation"
+    if normalized in ("außerbetrieb", "ausserbetrieb", "nichtinbetrieb"):
+        return "out_of_operation"
+    return None
+
+
+def _capacity(fields: dict[str, str]) -> int | None:
+    value = fields.get("capacity", "")
+    return int(value) or None if re.fullmatch(r"[0-9]{1,5}", value) else None
 
 
 def _station_controls(location_type: str, fields: dict[str, str]) -> str | None:
@@ -211,6 +250,12 @@ class PackstationData:
     station_controls: str | None = None
     station_hours: StationHours | None = None
     collection_times: dict[str, list[str]] | None = None
+    services: tuple[str, ...] = ()
+    accessibility: tuple[str, ...] = ()
+    operating_status: str | None = None
+    operating_status_raw: str | None = None
+    capacity: int | None = None
+    model: str | None = None
 
     @property
     def station_name(self) -> str:
@@ -228,6 +273,11 @@ class PackstationData:
         """Only sum a complete observation without substituting zero."""
         values = [value for value in self.compartments.values() if value is not None]
         return sum(values) if len(values) == len(COMPARTMENTS) else None
+
+    @property
+    def is_out_of_operation(self) -> bool:
+        """Only block stations when DHL explicitly reports an outage."""
+        return self.operating_status == "out_of_operation"
 
     def is_fresh(self, now: datetime, max_age: timedelta) -> bool:
         """Reject missing, old, and implausibly future-dated observations."""
@@ -473,6 +523,7 @@ class PackstationClient:
                 )
             except (ValueError, OverflowError):
                 pass
+        raw_status = _raw_operating_status(live, fields)
         return PackstationData(
             primary_key=primary_key,
             postal_code=postal_code,
@@ -500,4 +551,10 @@ class PackstationClient:
                 if location_type == POSTSTATION
                 else None
             ),
+            services=_codes(data.get("pfServicetypes")),
+            accessibility=_codes(data.get("pfAccessibilitytypes")),
+            operating_status=_operating_status(raw_status),
+            operating_status_raw=raw_status,
+            capacity=_capacity(fields),
+            model=fields.get("packstation_model", "").strip() or None,
         )

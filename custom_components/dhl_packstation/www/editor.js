@@ -1,4 +1,4 @@
-import { COLUMNS, NAVIGATION, columnLabel, columnSetting, columnVisible, escapeHTML as esc, navigationApps, stationName, stations, text } from "./data.js";
+import { language, COLUMNS, NAVIGATION, columnLabel, columnSetting, columnVisible, escapeHTML as esc, navigationApps, stationName, stations, text } from "./data.js";
 
 const arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-5 5 5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const pencil = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1L20 8l-4-4L5 15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -107,6 +107,10 @@ class PackstationCardEditor extends HTMLElement {
     }).join("") : "";
     const selected = new Set(overview ? this._config.stations : []);
     const favorites = new Set(this._config.favorite_stations ?? this._config.favorites);
+    const featureLabels = language(this._hass) === "de"
+      ? { heatmap: "Wochen-Heatmap anzeigen", times: "Beste Abgabezeiten anzeigen", recommendation: "Stationsempfehlung anzeigen", split: "Aufteilung auf zwei Stationen vorschlagen" }
+      : { heatmap: "Show weekly heatmap", times: "Show best drop-off times", recommendation: "Show recommended station", split: "Suggest splitting packages across two stations" };
+    const featureSwitch = (name, label) => `<label class="switch">${esc(label)}<input type="checkbox" role="switch" name="${name}" ${this._config[name] ? "checked" : ""}></label>`;
     const navigationLabels = { google: "Google Maps", apple: labels.navigationApple, osm: "OpenStreetMap" };
     const apps = navigationApps(this._config.navigation);
     const updateDisplay = this._config.relative_last_updated ? "relative" : this._config.show_last_updated ? "absolute" : "off";
@@ -181,6 +185,8 @@ class PackstationCardEditor extends HTMLElement {
       <label class="switch">${esc(labels.showDisclaimer)}<input type="checkbox" role="switch" name="show_disclaimer" ${this._config.show_disclaimer !== false ? "checked" : ""}></label>
     </fieldset>
     <fieldset><legend>${esc(labels.features)}</legend>
+      ${featureSwitch("show_availability_heatmap", featureLabels.heatmap)}
+      ${overview ? featureSwitch("show_best_dropoff_times", featureLabels.times) + featureSwitch("show_recommendation", featureLabels.recommendation) + featureSwitch("show_split_suggestion", featureLabels.split) : ""}
       ${overview ? `<label class="switch">${esc(labels.showAlarm)}<input type="checkbox" role="switch" name="show_package_alarm" ${this._config.show_package_alarm !== false ? "checked" : ""}></label>
       <label class="switch">${esc(labels.showMap)}<input type="checkbox" role="switch" name="show_station_map" ${this._config.show_station_map !== false ? "checked" : ""}></label>` : ""}
       <div role="group" aria-labelledby="navigation-label" aria-describedby="navigation-hint">

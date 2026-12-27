@@ -1,6 +1,6 @@
 # Praxisprüfung vor Veröffentlichung
 
-Die automatisierten Prüfungen ersetzen keinen mehrtägigen Betrieb mit der tatsächlichen DHL-Schnittstelle. Die folgenden Punkte sind vor der öffentlichen Katalogeinreichung abzuarbeiten.
+Die automatisierten Prüfungen ersetzen keinen mehrtägigen Betrieb mit der tatsächlichen DHL-Schnittstelle. Der Katalogeintrag ist bereits veröffentlicht. Die [Road to 1.0](ROADMAP_1_0_DE.md) hält die für kommende Releases bestätigten und offenen Punkte fest.
 
 ## Installation und Alltag
 

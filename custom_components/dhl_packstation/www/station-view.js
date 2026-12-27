@@ -7,6 +7,7 @@ export const COPY = {
     total: "Frei gesamt", week: "Wochentrend", weekInfo: "Eigene Messungen: typischer Tageswert aus bis zu 8 Wochen. Mindestens zwei beobachtete Tage je Wochentag.",
     forecast: "DHL-Auslastung nach Wochentag", forecastInfo: "1 niedrig · 2 mittel · 3 hoch",
     forecastLevels: ["Keine Angabe", "Niedrige Auslastung", "Mittlere Auslastung", "Hohe Auslastung"],
+    operatingStatus: "Betriebsstatus", statuses: { in_operation: "In Betrieb", out_of_operation: "Außer Betrieb" }, capacity: "Fächer insgesamt",
     operation: "Bedienung", controls: { display: "Mit Display", app: "Ohne Display · per App", app_and_display: "Mit Display und App" },
     accessHours: "Zugangszeiten", openingHours: "Öffnungszeiten", unknownHours: "Keine Angabe", aroundClock: "Rund um die Uhr", nextDay: "Folgetag",
     collectionTimes: "Briefkastenleerung",
@@ -22,6 +23,9 @@ export const COPY = {
     showAlternatives: "Passende Alternativen anzeigen", hideAlternatives: "Passende Alternativen ausblenden",
     nextCollection: time => `Briefkastenleerung: ${time}`, today: "heute", tomorrow: "morgen", nextWeek: "in einer Woche",
     accessibleUntil: time => `Jetzt zugänglich · bis ${time}`, collectionBasis: "Leerung laut DHL-Wochenplan",
+    departure: "Suche starten", departureNow: "Sofort", departureNext: "Beim Verlassen von Zuhause",
+    afterDeparture: "Danach bis zu 30 Minuten weitersuchen", departurePending: "Wartet auf das Verlassen von Zuhause",
+    personMissing: "Person auswählen",
     allowLarger: "Größere Fächer erlauben", requireAccess: "Nur während der Zugangszeit melden",
     scheduledAlways: "Zugang rund um die Uhr", scheduledUnknown: "Zugang unbekannt",
     scheduledClosed: "Derzeit kein Zugang",
@@ -43,7 +47,7 @@ export const COPY = {
     templateMissing: "Prüfe die gespeicherten Stationen und das Benachrichtigungsziel.",
     templateError: "Vorlagen konnten nicht geladen oder gespeichert werden.",
     inbox: "HA-Glocke (ohne Push)", notifyHint: "Wähle ein Gerät für eine Push-Nachricht.", apple: "Apple Karten",
-    fits: "Passt", noData: "Daten fehlen", shortage: "Fehlt", stationCol: "Station", comparison: "Freie Fächer im Vergleich",
+    fits: "Passt", out_of_operation: "Außer Betrieb", noData: "Daten fehlen", shortage: "Fehlt", stationCol: "Station", comparison: "Freie Fächer im Vergleich",
     overviewShortage: shortages => `${shortages.join(", ")} ${shortages.length === 1 && shortages[0].startsWith("1× ") ? "fehlt" : "fehlen"}`,
     matches: (count, total) => `${count} von ${total} Stationen passen`, matchesHidden: count => `${count} durch Favoritenfilter ausgeblendet`, start: "Suche starten", stop: "Suche stoppen", reset: "Neue Suche",
     waiting: "Warte auf passende Fächer", matched: "Passende Fächer gemeldet",
@@ -55,6 +59,7 @@ export const COPY = {
     total: "Total free", week: "Weekday trend", weekInfo: "Local observations: typical daily value over up to 8 weeks. At least two observed days per weekday.",
     forecast: "DHL utilization by weekday", forecastInfo: "1 low · 2 medium · 3 high",
     forecastLevels: ["No estimate", "Low utilization", "Medium utilization", "High utilization"],
+    operatingStatus: "Operating status", statuses: { in_operation: "In operation", out_of_operation: "Out of operation" }, capacity: "Total compartments",
     operation: "Operation", controls: { display: "With display", app: "App only · no display", app_and_display: "With display and app" },
     accessHours: "Access hours", openingHours: "Opening hours", unknownHours: "Not reported", aroundClock: "Open 24/7", nextDay: "next day",
     collectionTimes: "Mailbox collection",
@@ -70,6 +75,9 @@ export const COPY = {
     showAlternatives: "Show matching alternatives", hideAlternatives: "Hide matching alternatives",
     nextCollection: time => `Mailbox collection: ${time}`, today: "today", tomorrow: "tomorrow", nextWeek: "in one week",
     accessibleUntil: time => `Accessible now · until ${time}`, collectionBasis: "Collection based on DHL’s weekly schedule",
+    departure: "Start search", departureNow: "Immediately", departureNext: "When leaving home",
+    afterDeparture: "Keep searching for up to 30 minutes afterwards", departurePending: "Waiting for departure from home",
+    personMissing: "Select a person",
     allowLarger: "Allow larger compartments", requireAccess: "Notify only during access hours",
     scheduledAlways: "Access 24/7", scheduledUnknown: "Access unknown",
     scheduledClosed: "Currently closed",
@@ -91,7 +99,7 @@ export const COPY = {
     templateMissing: "Check the saved stations and notification target.",
     templateError: "Could not load or save templates.",
     inbox: "HA inbox (no push)", notifyHint: "Choose a device to receive a push notification.", apple: "Apple Maps",
-    fits: "Fits", noData: "Data missing", shortage: "Missing", stationCol: "Station", comparison: "Compare free compartments",
+    fits: "Fits", out_of_operation: "Out of operation", noData: "Data missing", shortage: "Missing", stationCol: "Station", comparison: "Compare free compartments",
     overviewShortage: shortages => `${shortages.join(", ")} missing`,
     matches: (count, total) => `${count} of ${total} stations fit`, matchesHidden: count => `${count} hidden by favorites filter`, start: "Start search", stop: "Stop search", reset: "New search",
     waiting: "Waiting for matching compartments", matched: "Matching compartments reported",
@@ -128,9 +136,18 @@ function accessSchedule(hours, labels) {
   return { always, times, title: hours?.kind === "opening" ? labels.openingHours : labels.accessHours };
 }
 
-export function weekdayLabel(hass) {
-  const days = new Intl.DateTimeFormat(language(hass), { weekday: "short", timeZone: "UTC" });
-  return index => days.format(new Date(Date.UTC(2026, 0, 5 + index)));
+const weekdayLabels = new Map();
+const berlinWeekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Europe/Berlin" });
+
+export function weekdayLabel(hass, width = "short") {
+  const lang = language(hass);
+  const key = `${lang}:${width}`;
+  if (!weekdayLabels.has(key)) {
+    const format = new Intl.DateTimeFormat(lang, { weekday: width, timeZone: "UTC" });
+    const names = WEEKDAYS.map((_, day) => format.format(new Date(Date.UTC(2026, 0, 5 + day))));
+    weekdayLabels.set(key, index => names[index]);
+  }
+  return weekdayLabels.get(key);
 }
 
 export function nextCollectionLabel(station, now, dayLabel, labels) {
@@ -140,21 +157,35 @@ export function nextCollectionLabel(station, now, dayLabel, labels) {
   return labels.nextCollection(`${day}, ${next.time}`);
 }
 
-function stationProfile(attributes, dayLabel, labels) {
+export function isStationOutOfOperation(station) {
+  return stationOperatingStatus(station) === "out_of_operation";
+}
+
+function stationOperatingStatus(station) {
+  return station.entities.source_timestamp?.attributes?.operating_status ?? station.entities.operating_status?.state;
+}
+
+function stationFacts(station, labels) {
+  const operating = stationOperatingStatus(station);
+  const capacity = station.entities.source_timestamp?.attributes?.capacity ?? station.entities.capacity?.state;
+  return (Object.hasOwn(labels.statuses, operating) ? `<div class="${operating}"><dt>${esc(labels.operatingStatus)}</dt><dd>${esc(labels.statuses[operating])}</dd></div>` : "")
+    + (/^\d+$/.test(capacity ?? "") ? `<div><dt>${esc(labels.capacity)}</dt><dd>${esc(capacity)}</dd></div>` : "");
+}
+
+function stationProfile(attributes, dayLabel, labels, facts) {
   const controls = attributes?.station_controls;
   const access = accessSchedule(attributes?.station_hours, labels);
   const times = access.always ? esc(labels.aroundClock) : access.times.some(Boolean)
     ? weeklyRows(access.times.map(time => time || labels.unknownHours), dayLabel) : esc(labels.unknownHours);
   const collection = weeklyRows(WEEKDAYS.map((_, day) =>
     collectionTimes(attributes?.collection_times, day).join(", ")), dayLabel);
-  return `<dl class="station-profile"><div><dt>${esc(labels.operation)}</dt><dd>${esc(Object.hasOwn(labels.controls, controls) ? labels.controls[controls] : labels.unknownHours)}</dd></div>
+  return `<dl class="station-profile">${facts}<div><dt>${esc(labels.operation)}</dt><dd>${esc(Object.hasOwn(labels.controls, controls) ? labels.controls[controls] : labels.unknownHours)}</dd></div>
     <div><dt>${esc(access.title)}</dt><dd>${times}</dd></div>
     ${collection ? `<div class="collection-times"><dt>${esc(labels.collectionTimes)}</dt><dd>${collection}</dd></div>` : ""}</dl>`;
 }
 
 function currentWeekday() {
-  const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Europe/Berlin" })
-    .format(new Date()).toLowerCase();
+  const weekday = berlinWeekday.format(new Date()).toLowerCase();
   return Math.max(0, WEEKDAYS.indexOf(weekday));
 }
 
@@ -173,7 +204,7 @@ function windowPanel(station, hass, preference) {
   const lang = language(hass), labels = COPY[lang];
   const size = preference?.size ?? "m";
   const weekday = preference?.weekday ?? currentWeekday();
-  const dayName = new Intl.DateTimeFormat(lang, { weekday: "long", timeZone: "UTC" });
+  const dayName = weekdayLabel(hass, "long");
   return `<details class="size-pattern" data-pattern-station="${esc(station.id)}" ${preference?.open ? "open" : ""}>
     <summary>${esc(labels.timeWindows)}<span aria-hidden="true">⌄</span></summary>
     <div class="pattern-body">
@@ -182,7 +213,7 @@ function windowPanel(station, hass, preference) {
           ${SIZES.map(value => `<option value="${value}" ${value === size ? "selected" : ""}>${value.toUpperCase()}</option>`).join("")}
         </select></label>
         <label>${esc(labels.windowDay)}<select name="weekday">
-          ${WEEKDAYS.map((_, day) => `<option value="${day}" ${day === weekday ? "selected" : ""}>${esc(dayName.format(new Date(Date.UTC(2026, 0, 5 + day))))}</option>`).join("")}
+          ${WEEKDAYS.map((_, day) => `<option value="${day}" ${day === weekday ? "selected" : ""}>${esc(dayName(day))}</option>`).join("")}
         </select></label>
       </div>
       <div class="window-rows" aria-live="polite">${windowRows(station, hass, preference)}</div>
@@ -209,16 +240,17 @@ export function stationSummary(station, hass, showLocalTrend, navigation, prefer
     }).join("");
     weekly = `<section class="week forecast"><h2>${esc(labels.forecast)}</h2><ul>${cells}</ul><p>${esc(labels.forecastInfo)}</p></section>`;
   } else if (showLocalTrend && Array.isArray(week) && week.length === WEEKDAYS.length) {
+    const numbers = new Intl.NumberFormat(language(hass));
     const cells = week.map((day, index) => {
       const value = typeof day?.typical === "number" && Number.isFinite(day.typical) ? day.typical : null;
       const category = value === null ? "missing" : value >= 6 ? "many" : value > 0 ? "few" : "none";
-      const number = value === null ? "–" : new Intl.NumberFormat(language(hass)).format(value);
+      const number = value === null ? "–" : numbers.format(value);
       const name = dayLabel(index);
       return `<li class="${category}" aria-label="${esc(`${name}, ${labels[category]}, ${number}`)}"><span>${esc(name)}</span><span class="trend-value">${esc(number)}</span></li>`;
     }).join("");
     weekly = `<section class="week"><h2>${esc(labels.week)}</h2><ul>${cells}</ul><p>${esc(labels.weekInfo)}</p></section>`;
   }
-  return `${sensor ? `<div class="station-summary"><span>${esc(labels.total)} <strong>${esc(total)}</strong></span>${directions(station, hass, navigation)}</div>` : ""}${stationProfile(source, dayLabel, labels)}${weekly}${windowPanel(station, hass, preference)}`;
+  return `${sensor ? `<div class="station-summary"><span>${esc(labels.total)} <strong>${esc(total)}</strong></span>${directions(station, hass, navigation)}</div>` : ""}${stationProfile(source, dayLabel, labels, stationFacts(station, labels))}${weekly}${windowPanel(station, hass, preference)}`;
 }
 
 export function coordinates(station) {
@@ -245,7 +277,8 @@ export function directions(station, hass, navigation) {
 
 export function packageFit(station, demand, allowLarger = false) {
   const counts = Object.fromEntries(SIZES.map(size => [size, availableCount(station, size)]));
-  return fitCompartments(demand, counts, allowLarger);
+  const fit = fitCompartments(demand, counts, allowLarger);
+  return fit && isStationOutOfOperation(station) ? { state: "out_of_operation" } : fit;
 }
 
 export function fitLabel(fit, copy, overview = false) {

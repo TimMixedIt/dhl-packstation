@@ -18,13 +18,13 @@ Die Integration ist ein unabhängiges Community-Projekt.
 
 Voraussetzung ist **Home Assistant 2026.10.4 oder neuer**. Für eine selbst verwaltete Core-Installation brauchst du Python ab 3.14.2. Home Assistant muss `www.dhl.de` per HTTPS erreichen können. Die Einrichtung nutzt den öffentlichen DHL-Standortfinder. Ein DHL-Konto oder Entwicklerschlüssel ist dafür entbehrlich.
 
-Zum Update von einer Beta oder einer älteren Version wählst du bei Bedarf **0.7.0** in der Versionsauswahl. Nach dem Update Home Assistant neu starten und das Dashboard neu laden. Die Integration übernimmt vorhandene Stationen, Entitäts-IDs und Karteneinstellungen.
+Zum Update von einer Beta oder einer älteren Version wählst du bei Bedarf **0.8.0** in der Versionsauswahl. Nach dem Update Home Assistant neu starten und das Dashboard neu laden. Die Integration übernimmt vorhandene Stationen, Entitäts-IDs und Karteneinstellungen.
 
 Für die manuelle Installation entpackst du das Installations-ZIP des Releases und kopierst `custom_components/dhl_packstation` in den Home-Assistant-Konfigurationsordner. Die Datei `manifest.json` muss direkt in `custom_components/dhl_packstation` liegen. Danach folgst du ab Schritt 2 der Einrichtung. [Ausführliche Installationsanleitung](docs/INSTALLATION_DE.md)
 
 ## Sensoren und Datenstand
 
-Pro Station legt die Integration ein Gerät mit sieben Entitäten an.
+Pro Station legt die Integration ein Gerät mit zwölf Entitäten an. Die beiden optionalen Diagnoseentitäten **Fächer insgesamt** und **Services** kannst du in Home Assistant bei Bedarf aktivieren.
 
 | Entität | Inhalt |
 | --- | --- |
@@ -32,6 +32,13 @@ Pro Station legt die Integration ein Gerät mit sieben Entitäten an.
 | Freie Fächer gesamt | Summe bei vollständigen Fachzahlen sowie Standortkoordinaten und lokaler Wochentrend |
 | DHL-Datenstand | Zeitpunkt der DHL-Messung sowie, soweit verfügbar, Zugangszeiten, Bedienung, Briefkastenleerung und DHL-Wochenauslastung |
 | DHL-Daten veraltet oder fehlend | Diagnose für fehlende, zu alte oder unplausible Zeitstempel |
+| Betriebsstatus | In oder außer Betrieb laut DHL; der Originaltext steht im Attribut `dhl_status` |
+| Jetzt zugänglich | Zugang laut regulärem DHL-Wochenplan, mit nächster Öffnung oder Schließung in `next_change`; Feiertage sind nicht berücksichtigt |
+| DHL-Auslastung heute | Von DHL erwartete Auslastung für den aktuellen Wochentag: niedrig, mittel oder hoch |
+| Fächer insgesamt (optional) | Alle freien und belegten Fächer des Automaten, mit dem Modell als Attribut |
+| Services (optional) | Anzahl der von DHL gelisteten Services, mit Service- und Barrierefreiheits-Codes als Attribute |
+
+Der Automatenzugang bleibt unbekannt, wenn DHL nur Ladenöffnungszeiten liefert. Die Tagesauslastung wechselt um Mitternacht deutscher Ortszeit. Meldet DHL eine Station ausdrücklich als außer Betrieb, lässt die Integration sie bei Empfehlungen, Aufteilungen und Paketalarmen aus.
 
 Home Assistant fragt pro Station alle 15 Minuten ab. Standardmäßig gelten Fachzahlen nach 60 Minuten als veraltet. Die Grenze lässt sich in den Integrationsoptionen auf 30 bis 1440 Minuten einstellen. Fehlende oder veraltete Fachzahlen erscheinen als **nicht verfügbar**. Eine gemeldete Null bedeutet **keine freien Fächer**. Die vier Fachsensoren und der Gesamtsensor unterstützen die Langzeitstatistik von Home Assistant.
 
@@ -39,10 +46,18 @@ Home Assistant fragt pro Station alle 15 Minuten ab. Standardmäßig gelten Fach
 
 ## Dashboard-Karten
 
-Die Integration lädt beide Karten automatisch. Wenn du die Integration gerade eingerichtet hast, lade das Dashboard neu. Wähle dann **Dashboard bearbeiten → Karte hinzufügen**.
+Die Integration lädt die Karten automatisch. Wenn du die Integration gerade eingerichtet hast, lade das Dashboard neu. Wähle dann **Dashboard bearbeiten → Karte hinzufügen**.
 
 - **DHL Packstation · Freie Fächer** zeigt eine Station mit Fachgrößen, Datenstand, Bedienung und Zugangszeiten.
 - **DHL Packstation · Mehrere Stationen** vergleicht mehrere Standorte und bietet Paketalarm und Standortkarte. Ein Tipp auf den Stationsnamen öffnet Adresse, Zugangszeiten und Routenlinks.
+
+Zusätzlich stehen **DHL Packstation · Kompakte Stationen** und **DHL Packstation · Abgabe-Kachel** zur Auswahl. Die kompakte Karte zeigt mehrere Stationen mit einblendbaren Details. Die Abgabe-Kachel zeigt eine Station und kann einen im Editor hinterlegten Paketbedarf prüfen.
+
+In der Mehrstationskarte lassen sich **Stationsempfehlung**, **Beste Abgabezeiten** und **Aufteilung auf zwei Stationen** unter **Funktionen** unabhängig einschalten. **Wochen-Heatmap** kannst du auch auf der Einzelkarte einschalten. Die neuen Ansichten sind zunächst ausgeschaltet. Ist der Paketalarm ausgeblendet, kannst du den Paketbedarf für den Vergleich direkt auf der Karte eingeben.
+
+- **Stationsempfehlung** berücksichtigt die Fachzuordnung, den Zugang laut Wochenplan, die Reserve in den gesuchten Größen und das Alter der DHL-Messung.
+- **Aufteilung auf zwei Stationen** zeigt pro Stopp, welche Pakete du dort abgeben kannst, wenn keine einzelne berücksichtigte Station den gesamten Bedarf deckt. Die Fachzahlen gelten für den letzten gemeldeten Stand.
+- **Wochen-Heatmap** zeigt historische Trefferquoten für eine Größe und Fachanzahl. **Beste Abgabezeiten** prüft dagegen den gesamten Paketbedarf an derselben Station. Statistiken verwenden gemeinsame Fachzahlen aus bis zu acht Wochen und zeigen ein Zweistundenfenster ab drei verschiedenen beobachteten Tagen. Die vollständigen Fachzahlen werden ab dem Update lokal aufgezeichnet.
 
 Bei Poststationen zeigen die Stationsdetails unter **Zugangszeiten** auch die **Briefkastenleerung**, sofern DHL Leerungszeiten meldet.
 
@@ -83,7 +98,9 @@ Im Karteneditor markierst du deine **Favoriten**. Der Stern in der Kartenübersi
 
 Über **Neue Suche** startest du eine weitere Suche, während die erste läuft. Jede Suche hat eigene Stationen, Paketgrößen, Empfänger und optional ein eigenes Ablaufdatum. Im Paketalarm kannst du zwischen den Suchen wechseln und sie einzeln stoppen. Treffer und abgelaufene Suchen bleiben sichtbar, bis du **Eintrag ausblenden** wählst. Die gemeinsamen Suchen werden Home-Assistant-Administratoren angezeigt.
 
-Automationen können den Paketalarm mit `dhl_packstation.start_alarm` und `dhl_packstation.stop_alarm` steuern. Verwende für parallele Suchen eine eigene `alarm_id` je Suche und dieselbe ID beim Stoppen. Ohne `alarm_id` steuern bestehende Automationen weiterhin die Standardsuche. Mit `navigation` kannst du eine Liste aus `apple`, `google` und `osm` übergeben. Ohne Angabe verwendet die Aktion Apple Karten und Google Maps. [Vorschau der Paketsuche mit Beispieldaten](docs/images/package-trip.png)
+Unter **Suche starten** kannst du **Beim Verlassen von Zuhause** und eine Person wählen, deren Anwesenheit Home Assistant erfasst. Der Alarm prüft beim nächsten Wechsel von „Zuhause“ zu einem anderen bekannten Aufenthaltszustand. Optional wartet er danach bis zu 30 Minuten auf einen Treffer, sofern die gewählte Ablauffrist nicht früher endet. Ohne passende Station bleibt die Benachrichtigung aus.
+
+Automationen können den Paketalarm mit `dhl_packstation.start_alarm` und `dhl_packstation.stop_alarm` steuern. Verwende für parallele Suchen eine eigene `alarm_id` je Suche und dieselbe ID beim Stoppen. Ohne `alarm_id` steuern bestehende Automationen weiterhin die Standardsuche. Für einen Alarm beim Verlassen gibst du optional `departure_person` mit einer `person.*`-Entität und `continue_after_departure` an. Mit `navigation` kannst du eine Liste aus `apple`, `google` und `osm` übergeben. Ohne Angabe verwendet die Aktion Apple Karten und Google Maps. [Vorschau der Paketsuche mit Beispieldaten](docs/images/package-trip.png)
 
 ## Zugangszeiten, Standortkarte und Auslastung
 
@@ -123,7 +140,7 @@ uv pip install --python .venv/bin/python --group dev
 node --test tests/frontend/*.test.mjs
 ```
 
-[Praxistestplan](docs/TESTPLAN_DE.md) · [Release-Checkliste](docs/RELEASE_CHECKLIST.md)
+[Road to 1.0](docs/ROADMAP_1_0_DE.md) · [Praxistestplan](docs/TESTPLAN_DE.md) · [Release-Checkliste](docs/RELEASE_CHECKLIST.md)
 
 ## Lizenz
 
