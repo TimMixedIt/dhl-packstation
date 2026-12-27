@@ -109,6 +109,10 @@ Mark favorite stations in the editor and use the star in the overview to toggle 
 
 The card picker also includes **DHL Packstation · Kompakte Stationen** for a compact station list and **DHL Packstation · Abgabe-Kachel** for a single station with an optional package fit check.
 
+| Compact stations | Drop-off tile |
+| --- | --- |
+| ![Compact list of three stations with one set of station details expanded](docs/images/compact-dark.png) | ![Drop-off tile showing available compartments and the package fit result](docs/images/delivery-tile-dark.png) |
+
 In the multi-station card editor, use **Features** to enable the **recommended station**, **best drop-off times** and **two-station split** independently. The single-station card also offers the **weekly heatmap** toggle. The new views are off by default. When the package alarm is hidden, enter your packages directly on the card.
 
 - The station recommendation considers fit, scheduled access, remaining compartments in the requested sizes and the age of the DHL data.
