@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0
+
+- Add optional station recommendations, comparisons for a two-stop drop-off, a weekly heatmap, and historical drop-off windows for the full package request.
+- Add a compact multi-station card and a single-station drop-off tile.
+- Start a package alarm when a tracked person leaves home, with an optional 30-minute follow-up search.
+- Add entities for operating status, scheduled access, today's DHL utilization, total compartment capacity, and services. Exclude stations reported out of operation from planning and alarms. Includes [PR #12](https://github.com/TimMixedIt/dhl-packstation/pull/12).
+- Calculate historical dashboard views on demand, improve station overview rendering, and keep fresh counts available when notification delivery fails. Prevent duplicate alarm submissions during dashboard refreshes.
+
+**Field-test note.** On HA 2026.10.4 and 2026.11.1, the native Mobile App integration sent a single notification with the expected directions to a local test endpoint. Receipt and opening the route on a physical iPhone are pending. The 48-hour field run continues on the tested beta build.
+
 ## 0.8.0b3
 
 - Load historical dashboard calculations on demand and speed up station overview rendering.

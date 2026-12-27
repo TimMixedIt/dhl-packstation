@@ -8,7 +8,7 @@ Ziel ist eine stabile HACS-Version, die vorhandene Stationen, Entitäten, Dashbo
 | 2. Installation, Upgrade und Rückkehr | Erledigt | Mit HA 2026.11.1 aus dem Paket installiert. 0.7.0 → 0.8.0b3 → Neustart → 0.7.0 erfolgreich. Vorhandene Geräte- und Entitäts-IDs, bisherige Historie und ein wartender Standardalarm blieben erhalten. |
 | 3. DHL-Daten und Ausfälle | Teilweise geprüft | Packstation, Poststation und DeinFach haben in der Live-Stichprobe gültige Fachzahlen und DHL-Wochentagswerte geliefert. Fehlende Werte, Fehlerantworten, Fristen und Erholung sind automatisiert geprüft. Den Feldbetrieb über 48 Stunden im [Praxistestplan](TESTPLAN_DE.md) dokumentieren. |
 | 4. HACS-Beta und iPhone | Beta veröffentlicht, iPhone offen | Die [Beta 0.8.0b3](https://github.com/TimMixedIt/dhl-packstation/releases/tag/0.8.0b3) ist verfügbar. Der HA-Marketplace hat den Katalogeintrag gefunden und Installation, Update und Rückkehr ausgeführt. Am iPhone den Alarm „Beim Losfahren“ mit einem realen Verlassen der Heimzone prüfen. Erwartet werden genau ein Push bei passenden Fächern und die richtige Station beim Öffnen der Navigation. |
-| 5. Stable 0.8.0 | Offen | Ergebnisse der Beta auswerten, etwaige Fehler beheben, Release-PR über die Repository-Prüfungen zusammenführen und das veröffentlichte HACS-Paket verifizieren. |
+| 5. Stable 0.8.0 | Stable-Release | [0.8.0](https://github.com/TimMixedIt/dhl-packstation/releases/tag/0.8.0) übernimmt die in der Beta getesteten Funktionen. Der laufende 48-Stunden-Test und der Push-Empfang auf einem echten iPhone bleiben Teil der Prüfung für 1.0. |
 | 6. Version 1.0.0 | Offen | 0.8.0 im Alltag bestätigen. Einrichtung, Kartenauswahl, Paketalarme, Datenquellen und Rückkehr zur vorherigen Version dokumentieren. Die Prüfergebnisse der 1.0 im Release festhalten. |
 
 ## Kompatibilität für 1.0
@@ -18,7 +18,7 @@ Ziel ist eine stabile HACS-Version, die vorhandene Stationen, Entitäten, Dashbo
 
 ## Für den Test auf dem iPhone
 
-1. Im Marketplace **DHL Packstation** öffnen und bei **Erneut herunterladen** die Beta **0.8.0b3** auswählen. Home Assistant neu starten und das Dashboard auf dem iPhone neu laden. Vor dem Update ein Home-Assistant-Backup anlegen.
+1. Im Marketplace **DHL Packstation** öffnen und bei **Erneut herunterladen** **0.8.0** auswählen. Home Assistant neu starten und das Dashboard auf dem iPhone neu laden. Vor dem Update ein Home-Assistant-Backup anlegen.
 2. Zuhause einen Paketalarm mit **Beim Losfahren**, der eigenen Person, dem iPhone als Empfänger und einer Station mit passenden freien Fächern starten.
 3. Die Heimzone mit dem iPhone verlassen. Zu Hause soll der Alarm warten. Beim Verlassen soll genau ein Push erscheinen. Den Navigationslink antippen und die Zielstation prüfen.
 
@@ -30,6 +30,7 @@ Im Marketplace **Erneut herunterladen** wählen, Version **0.7.0** auswählen un
 
 ## Testprotokoll
 
+- In HA 2026.10.4 und 2026.11.1 löste ein simulierter Standortwechsel über die Mobile-App-Integration genau einen Push mit korrektem Navigationsziel am lokalen Testempfänger aus. Auch Wiederanlauf, fehlende Kapazität und Erholung nach veralteten Daten oder HTTP 503 wurden geprüft. Auf HA 2026.10.4 trat beim Beenden der Testumgebung ein Python-Absturz auf, der sich auch ohne die DHL-Integration reproduzieren ließ.
 - Alle sechs [GitHub-Jobs für 0.8.0b3](https://github.com/TimMixedIt/dhl-packstation/actions/runs/52037203607) sind grün. Getestet wurden HA 2026.10.4 und 2026.11.1, Chromium, WebKit, hassfest und HACS. Das öffentlich heruntergeladene Installations-ZIP stimmt mit dem geprüften Release-Paket überein.
 - Der integrierte Marketplace von HA 2026.11.1 fand den öffentlichen Repository-Eintrag, installierte 0.7.0, aktualisierte auf 0.8.0b3 und installierte anschließend wieder 0.7.0. Der Test nutzte den Marketplace-Installer einer isolierten Instanz.
 - Isolierter Home Assistant Core 2026.11.1 mit persistenter Konfiguration und nachgestellten DHL-Antworten. Die frische Beta-Installation, das Update, der Neustart und der Rückweg bestanden. Alle sieben vorher vorhandenen Entitätszuordnungen und die Geräte-ID blieben gleich. Das HA-Frontend lieferte seine registrierten Kartenmodule per HTTP aus. Ein simuliertes HTTP 503 setzte die Fachzahlen auf „nicht verfügbar“, und nach Wiederherstellung erschienen sie erneut. Der Abfahrtsalarm blieb über den Neustart gespeichert und wurde vor dem Rückweg gestoppt.

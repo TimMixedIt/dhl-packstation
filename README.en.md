@@ -48,7 +48,7 @@ Open **DHL Packstation** with the button or find it under **Settings → Marketp
 
 Enter the station's postal code and number. Leave the station number empty to search for nearby Packstations, Poststations and DeinFach lockers. You can filter by station type or display availability and see the operating mode when DHL reports it. Stations already set up are hidden from the results. Setup uses the public DHL location finder and requires no DHL account or developer key.
 
-To upgrade from a beta or older release, select **0.7.0** in the version picker if needed, restart Home Assistant and reload the dashboard. Existing station entries, entity IDs and card settings carry over.
+To upgrade from a beta or older release, select **0.8.0** in the version picker if needed, restart Home Assistant and reload the dashboard. Existing station entries, entity IDs and card settings carry over.
 
 ### Manual ZIP installation
 
@@ -62,7 +62,7 @@ No YAML configuration is used. If you tried the earlier REST example, remove tha
 
 ## Dashboard cards
 
-**Both cards are included and loaded automatically by the integration.** No second repository, card dependency, or manual resource entry is required. Reload your browser once after adding the integration so the new cards load. The integration never changes your dashboard automatically.
+**The integration includes and loads all four cards automatically.** No second repository, card dependency, or manual resource entry is required. Reload your browser once after adding the integration so the new cards load. The integration never changes your dashboard automatically.
 
 Edit a dashboard → Add card, then choose:
 
