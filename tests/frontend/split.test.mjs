@@ -79,3 +79,10 @@ test("unavailable stations do not prevent a split among qualified stations", () 
   const items = [station("1",[0,2,0,0]), station("2",[0,2,0,0]), station("3",[0,0,0,0],"always",true)];
   assert.deepEqual(splitStations(items,{m:4},{},hass,now).stops.map(stop=>stop.station.id),["1","2"]);
 });
+
+test("a station out of operation cannot be part of a split", () => {
+  const first = station("1", [0,2,0,0]);
+  const second = station("2", [0,2,0,0]);
+  second.entities.source_timestamp.attributes.operating_status = "out_of_operation";
+  assert.equal(splitStations([first,second], {m:4}, {}, hass, now), null);
+});

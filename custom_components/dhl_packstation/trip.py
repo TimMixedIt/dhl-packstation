@@ -55,13 +55,6 @@ def scheduled_access(
     """Return the access state and the local weekday/time of its next boundary."""
     if hours is None or hours.kind != "access":
         return "unknown", None, None
-    return schedule_state(hours, now)
-
-
-def schedule_state(
-    hours: StationHours, now: datetime
-) -> tuple[str, int | None, str | None]:
-    """Evaluate access or business hours and return the next boundary."""
     local = now.astimezone(STATION_TIMEZONE)
     day = local.weekday()
     minute = local.hour * 60 + local.minute

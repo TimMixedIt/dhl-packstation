@@ -1,5 +1,5 @@
 import { SIZES, availableCount, escapeHTML as esc, language, relativeTimestamp, stationName } from "./data.js";
-import { directions, packageFit, stationAccess } from "./station-view.js";
+import { directions, isStationOutOfOperation, packageFit, stationAccess } from "./station-view.js";
 import { fitCompartments, weeklyWindows } from "./trip.js";
 
 const ACCESS_ORDER = { always: 0, open: 0, unknown: 1, closed: 2 };
@@ -102,7 +102,8 @@ export function nextDropoffTimes(items, demand, options, now = new Date()) {
   const parts = Object.fromEntries(CLOCK.formatToParts(now).map(({ type, value }) => [type, value]));
   const day = DAYS.indexOf(parts.weekday);
   const minute = Number(parts.hour) * 60 + Number(parts.minute);
-  const candidates = items.flatMap(station => historicRates(station, demand, options.allowLarger)
+  const candidates = items.filter(station => !isStationOutOfOperation(station))
+    .flatMap(station => historicRates(station, demand, options.allowLarger)
     .flatMap(rate => {
       const offset = (rate.weekday - day + 7) % 7;
       const earliest = offset ? 0 : minute;

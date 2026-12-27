@@ -7,10 +7,11 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.util import dt as dt_util
 
 from .activity import SIGNAL_ALARM_UPDATED
@@ -94,6 +95,10 @@ class SourceTimestampSensor(PackstationEntity, SensorEntity):
         attrs["alarm"] = self.coordinator.activity.alarm_state
         if forecast := data.weekday_utilization:
             attrs["dhl_weekday_utilization"] = forecast
+        if data.operating_status is not None:
+            attrs["operating_status"] = data.operating_status
+        if data.capacity is not None:
+            attrs["capacity"] = data.capacity
         if data.station_controls is not None:
             attrs["station_controls"] = data.station_controls
         if hours := data.station_hours:
@@ -184,12 +189,28 @@ class UtilizationTodaySensor(PackstationEntity, SensorEntity):
         level = (self.coordinator.data.weekday_utilization or {}).get(weekday)
         return None if level is None else UTILIZATION_LEVELS[level]
 
+    async def async_added_to_hass(self) -> None:
+        """Update at Germany's midnight without waiting for the coordinator."""
+        await super().async_added_to_hass()
+        # Midnight in Germany falls at 22:00 or 23:00 UTC.
+        self.async_on_remove(
+            async_track_utc_time_change(
+                self.hass, self._async_tick, hour=[22, 23], minute=0, second=0
+            )
+        )
+
+    @callback
+    def _async_tick(self, now: datetime) -> None:
+        if now.astimezone(STATION_TIMEZONE).hour == 0:
+            self.async_write_ha_state()
+
 
 class CapacitySensor(PackstationEntity, SensorEntity):
     """The total number of compartments, free or occupied."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_translation_key = "capacity"
+    _attr_entity_registry_enabled_default = False
 
     def __init__(self, coordinator: PackstationCoordinator) -> None:
         super().__init__(coordinator, "capacity")
@@ -210,6 +231,7 @@ class ServicesSensor(PackstationEntity, SensorEntity):
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_translation_key = "services"
+    _attr_entity_registry_enabled_default = False
 
     def __init__(self, coordinator: PackstationCoordinator) -> None:
         super().__init__(coordinator, "services")

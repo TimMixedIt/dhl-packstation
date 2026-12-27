@@ -47,7 +47,7 @@ export const COPY = {
     templateMissing: "Prüfe die gespeicherten Stationen und das Benachrichtigungsziel.",
     templateError: "Vorlagen konnten nicht geladen oder gespeichert werden.",
     inbox: "HA-Glocke (ohne Push)", notifyHint: "Wähle ein Gerät für eine Push-Nachricht.", apple: "Apple Karten",
-    fits: "Passt", noData: "Daten fehlen", shortage: "Fehlt", stationCol: "Station", comparison: "Freie Fächer im Vergleich",
+    fits: "Passt", out_of_operation: "Außer Betrieb", noData: "Daten fehlen", shortage: "Fehlt", stationCol: "Station", comparison: "Freie Fächer im Vergleich",
     overviewShortage: shortages => `${shortages.join(", ")} ${shortages.length === 1 && shortages[0].startsWith("1× ") ? "fehlt" : "fehlen"}`,
     matches: (count, total) => `${count} von ${total} Stationen passen`, matchesHidden: count => `${count} durch Favoritenfilter ausgeblendet`, start: "Suche starten", stop: "Suche stoppen", reset: "Neue Suche",
     waiting: "Warte auf passende Fächer", matched: "Passende Fächer gemeldet",
@@ -99,7 +99,7 @@ export const COPY = {
     templateMissing: "Check the saved stations and notification target.",
     templateError: "Could not load or save templates.",
     inbox: "HA inbox (no push)", notifyHint: "Choose a device to receive a push notification.", apple: "Apple Maps",
-    fits: "Fits", noData: "Data missing", shortage: "Missing", stationCol: "Station", comparison: "Compare free compartments",
+    fits: "Fits", out_of_operation: "Out of operation", noData: "Data missing", shortage: "Missing", stationCol: "Station", comparison: "Compare free compartments",
     overviewShortage: shortages => `${shortages.join(", ")} missing`,
     matches: (count, total) => `${count} of ${total} stations fit`, matchesHidden: count => `${count} hidden by favorites filter`, start: "Start search", stop: "Stop search", reset: "New search",
     waiting: "Waiting for matching compartments", matched: "Matching compartments reported",
@@ -148,9 +148,17 @@ export function nextCollectionLabel(station, now, dayLabel, labels) {
   return labels.nextCollection(`${day}, ${next.time}`);
 }
 
+export function isStationOutOfOperation(station) {
+  return stationOperatingStatus(station) === "out_of_operation";
+}
+
+function stationOperatingStatus(station) {
+  return station.entities.source_timestamp?.attributes?.operating_status ?? station.entities.operating_status?.state;
+}
+
 function stationFacts(station, labels) {
-  const operating = station.entities.operating_status?.state;
-  const capacity = station.entities.capacity?.state;
+  const operating = stationOperatingStatus(station);
+  const capacity = station.entities.source_timestamp?.attributes?.capacity ?? station.entities.capacity?.state;
   return (Object.hasOwn(labels.statuses, operating) ? `<div class="${operating}"><dt>${esc(labels.operatingStatus)}</dt><dd>${esc(labels.statuses[operating])}</dd></div>` : "")
     + (/^\d+$/.test(capacity ?? "") ? `<div><dt>${esc(labels.capacity)}</dt><dd>${esc(capacity)}</dd></div>` : "");
 }
@@ -260,7 +268,8 @@ export function directions(station, hass, navigation) {
 
 export function packageFit(station, demand, allowLarger = false) {
   const counts = Object.fromEntries(SIZES.map(size => [size, availableCount(station, size)]));
-  return fitCompartments(demand, counts, allowLarger);
+  const fit = fitCompartments(demand, counts, allowLarger);
+  return fit && isStationOutOfOperation(station) ? { state: "out_of_operation" } : fit;
 }
 
 export function fitLabel(fit, copy, overview = false) {

@@ -139,8 +139,9 @@ async def test_departure_restores_armed_search(hass, entry, mock_dhl):
     restored._departure.stop()
 
 
-async def test_departure_prefers_larger_reserve(hass, entry, mock_dhl):
-    """Choose the better fitting station when several cached samples match."""
+@pytest.mark.parametrize("outage", [False, True])
+async def test_departure_prefers_larger_reserve(hass, entry, mock_dhl, outage):
+    """Choose the better fitting station unless it is out of operation."""
     from dataclasses import replace
     from types import SimpleNamespace
 
@@ -165,6 +166,7 @@ async def test_departure_prefers_larger_reserve(hass, entry, mock_dhl):
             coordinator.data,
             primary_key=other_id,
             compartments={"s": 0, "m": 99, "l": 0, "xl": 0},
+            operating_status="out_of_operation" if outage else None,
         ),
     )
     await hass.services.async_call(
@@ -180,4 +182,5 @@ async def test_departure_prefers_larger_reserve(hass, entry, mock_dhl):
     )
     hass.states.async_set("person.alex", "not_home")
     await hass.async_block_till_done()
-    assert hass.data[DOMAIN].alarm["match"] == other_id
+    assert hass.data[DOMAIN].alarm["match"] == (STATION if outage else other_id)
+    notify.assert_awaited_once()

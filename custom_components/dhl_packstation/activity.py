@@ -469,7 +469,11 @@ class PackstationActivity:
                     if coordinator is None or not coordinator.last_update_success:
                         continue
                     data = coordinator.data
-                    if data is None or not data.is_fresh(now, coordinator.max_age):
+                    if (
+                        data is None
+                        or data.is_out_of_operation
+                        or not data.is_fresh(now, coordinator.max_age)
+                    ):
                         continue
                     assignments, missing = allocate(
                         alarm["sizes"],
@@ -587,7 +591,7 @@ class PackstationActivity:
     async def async_observe(self, data: PackstationData, max_age: timedelta) -> None:
         """Record a valid complete sample, then check the pending request."""
         now = dt_util.utcnow()
-        if not data.is_fresh(now, max_age):
+        if data.is_out_of_operation or not data.is_fresh(now, max_age):
             return
         async with self._lock:
             local = data.source_timestamp.astimezone(STATION_TIMEZONE)
@@ -639,6 +643,7 @@ class PackstationActivity:
     ) -> AlarmMatch | None:
         if (
             request.get("status") != "waiting"
+            or data.is_out_of_operation
             or request.get("departure_pending")
             or data.primary_key not in request["stations"]
         ):

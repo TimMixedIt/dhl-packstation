@@ -1,6 +1,6 @@
 import { SIZES, availableCount, escapeHTML as esc, language } from "./data.js";
 import { planningStationName } from "./planner.js";
-import { directions, packageFit, stationAccess } from "./station-view.js";
+import { directions, isStationOutOfOperation, packageFit, stationAccess } from "./station-view.js";
 
 const accessOrder = { always: 0, open: 0, unknown: 1, closed: 2 };
 
@@ -41,7 +41,7 @@ export function splitStations(items, demand = {}, options = {}, hass, now = new 
   const eligible = [];
   const seen = new Set();
   for (const station of items) {
-    if (seen.has(station.id)) continue;
+    if (seen.has(station.id) || isStationOutOfOperation(station)) continue;
     seen.add(station.id);
     const access = stationAccess(station, hass, now, true);
     const order = accessOrder[access.state] ?? 1;

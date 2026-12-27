@@ -93,7 +93,7 @@ export const styles = `
   .compare-label.fits { color:var(--success-color,#89bd3d); font-weight:700; }
   .overview-access.positive { color:var(--success-color,#89bd3d); }
   .overview-access.closed,.closed-access { color:var(--error-color,#e35d6a); }
-  .compare-label.shortage { color:var(--error-color,#e35d6a); font-weight:650; }
+  .compare-label:is(.shortage,.out_of_operation) { color:var(--error-color,#e35d6a); font-weight:650; }
   .compare-result { font-size:14px; font-weight:700; margin:0 0 10px; }
   .alternatives-button { min-height:44px; margin:0 0 10px; padding:0 12px; border:1px solid var(--divider-color,#888); border-radius:8px; background:var(--card-background-color); color:var(--primary-text-color); font:inherit; cursor:pointer; }
   .station-quick:is(.positive,.caution)::before { content:""; display:inline-block; flex:none; width:6px; height:6px; border-radius:50%; background:var(--success-color,#55831f); }

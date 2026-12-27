@@ -274,6 +274,11 @@ class PackstationData:
         values = [value for value in self.compartments.values() if value is not None]
         return sum(values) if len(values) == len(COMPARTMENTS) else None
 
+    @property
+    def is_out_of_operation(self) -> bool:
+        """Only block stations when DHL explicitly reports an outage."""
+        return self.operating_status == "out_of_operation"
+
     def is_fresh(self, now: datetime, max_age: timedelta) -> bool:
         """Reject missing, old, and implausibly future-dated observations."""
         return self.source_timestamp is not None and (

@@ -5,6 +5,9 @@
 - Add operating status, scheduled access, today's DHL utilization, total compartments and services as entities.
 - Show operating status and total compartments in the station details.
 - Add entity state icons and icons for the package-alarm actions.
+- Use DHL's explicit access hours for the access entity and update the utilization entity at midnight in Germany.
+- Exclude stations explicitly reported out of operation from active package planning and alarms.
+- Add capacity and services as diagnostic entities that users can enable when needed.
 
 ## 0.8.0b1
 

@@ -2,7 +2,7 @@ import {
   SIZES, availableCount, escapeHTML as esc, language, selectedStations,
   stationName, stations, status, text, validateConfig,
 } from "./data.js";
-import { directions, packageFit, stationAccess } from "./station-view.js";
+import { COPY, directions, isStationOutOfOperation, packageFit, stationAccess } from "./station-view.js";
 
 const copy = {
   de: {
@@ -37,6 +37,7 @@ const style = `
   .station{border-top:1px solid var(--divider-color,#7775);padding:10px 0}
   summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
   .name{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+  .outage{display:block;color:var(--error-color,#b14650);font-size:12px}
   .count{display:grid;place-items:center;min-height:30px;border-radius:6px;font-size:13px;font-weight:650;background:var(--secondary-background-color,#8882);font-variant-numeric:tabular-nums}
   .free{background:#ffd63e;color:#211b06}
   .detail{padding:9px 0 0;font-size:13px;overflow-wrap:anywhere}
@@ -119,6 +120,7 @@ class CompactCard extends HTMLElement {
       else this._open.delete(element.dataset.id);
     }
     const title = this._config.title || (this.single ? words.delivery : words.compact);
+    const outageLabel = COPY[language(this._hass)].out_of_operation;
     let content = "";
     if (!items.length) {
       content = `<p class="muted" role="status">${esc(!this._hass ? labels.loading : all.length ? labels.missing : labels.empty)}</p>`;
@@ -127,21 +129,23 @@ class CompactCard extends HTMLElement {
       const demand = Object.fromEntries(SIZES.map(size => [size, this._config.packages?.[size] || 0]));
       const hasDemand = Object.values(demand).some(Boolean);
       const fit = hasDemand ? packageFit(station, demand, this._config.allow_larger ?? false) : null;
-      const fitText = fit?.state === "fits" ? words.fits : fit?.state === "noData" ? words.unavailable : words.short;
+      const outage = isStationOutOfOperation(station);
+      const fitText = outage ? outageLabel
+        : fit?.state === "fits" ? words.fits : fit?.state === "noData" ? words.unavailable : words.short;
       content = `<h3>${esc(station.customName || label(station))}</h3>
         <div class="metric">${free ?? "–"}</div><div class="muted">${esc(words.count)}</div>
         <div class="sizes">${SIZES.map(size => {
           const value = quantity(station, size);
           return `<div class="size"><span class="muted">${size.toUpperCase()}</span><b>${value ?? "–"}</b></div>`;
         }).join("")}</div>
-        ${fit ? `<div class="fit ${fit.state === "fits" ? "good" : "bad"}">${esc(fitText)}</div>` : ""}
+        ${fit || outage ? `<div class="fit ${fit?.state === "fits" ? "good" : "bad"}">${esc(fitText)}</div>` : ""}
         <details data-id="${esc(station.id)}" ${this._open.has(station.id) ? "open" : ""}>
           <summary class="muted">${esc(words.details)}</summary>${details(station, this._hass, words)}
         </details>`;
     } else {
       content = `<div class="row header"><span>${esc(words.station)}</span>${SIZES.map(size => `<span>${size.toUpperCase()}</span>`).join("")}</div>
         ${items.map(station => `<details class="station" data-id="${esc(station.id)}" ${this._open.has(station.id) ? "open" : ""}>
-          <summary class="row"><span class="name">${esc(station.customName || label(station))}</span>
+          <summary class="row"><span class="name">${esc(station.customName || label(station))}${isStationOutOfOperation(station) ? `<small class="outage">${esc(outageLabel)}</small>` : ""}</span>
             ${SIZES.map(size => tile(quantity(station, size))).join("")}</summary>
           ${details(station, this._hass, words)}</details>`).join("")}`;
     }

@@ -14,7 +14,7 @@ This is an independent community project, not an official DHL product. See the v
 
 ## What it provides
 
-Each station becomes one device with twelve entities:
+Each station becomes one device with twelve entities. You can enable the two optional diagnostics, **Total compartments** and **Services**, in Home Assistant.
 
 | Entity | Purpose |
 | --- | --- |
@@ -25,12 +25,14 @@ Each station becomes one device with twelve entities:
 | Operating status | In or out of operation as reported by DHL; the original wording is in the `dhl_status` attribute |
 | Accessible now | Whether DHL's regular weekly schedule allows access, with the next opening or closing time in `next_change`; public holidays are not considered |
 | DHL utilization today | DHL's expected utilization for the current weekday: low, medium or high |
-| Total compartments | All compartments of the locker, free or occupied, with the hardware model as an attribute |
-| Services | Number of services listed by DHL, with service and accessibility codes as attributes |
+| Total compartments (optional) | All compartments of the locker, free or occupied, with the hardware model as an attribute |
+| Services (optional) | Number of services listed by DHL, with service and accessibility codes as attributes |
 
 One shared request per station runs every 15 minutes. Counts expire after 60 minutes by default, without waiting for the next HTTP request. Change the accepted age (30–1440 minutes) in the integration's options. This is a local freshness policy, not a DHL guarantee.
 
 Missing or invalid counts become unavailable individually. Missing, invalid, or old timestamps make the compartment counts unavailable. A network error makes every entity unavailable until a successful update. The timestamp remains visible when a successful response contains old data. Up to five minutes of forward clock skew is tolerated. On HTTP 429 the integration waits at least 15 minutes and honors a longer `Retry-After`, in either seconds or HTTP-date form.
+
+Locker access remains unknown when DHL reports only the shop's opening hours. Today's utilization updates at midnight in Germany. When DHL explicitly reports a station out of operation, it is excluded from recommendations, split plans, and package alarms.
 
 ## Requirements
 

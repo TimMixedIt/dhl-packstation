@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 
 from .coordinator import PackstationConfigEntry, PackstationCoordinator
 from .entity import PackstationEntity
-from .trip import STATION_TIMEZONE, schedule_state
+from .trip import STATION_TIMEZONE, scheduled_access
 
 PARALLEL_UPDATES = 0
 
@@ -56,10 +56,7 @@ class AccessibleNowSensor(PackstationEntity, BinarySensorEntity):
         super().__init__(coordinator, "accessible_now")
 
     def _schedule(self) -> tuple[str, int | None, str | None]:
-        hours = self.coordinator.data.station_hours
-        if hours is None:
-            return "unknown", None, None
-        return schedule_state(hours, dt_util.utcnow())
+        return scheduled_access(self.coordinator.data.station_hours, dt_util.utcnow())
 
     @property
     def is_on(self) -> bool | None:
