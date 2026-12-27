@@ -67,6 +67,10 @@ Im Karteneditor legst du die Stationen und ihre Reihenfolge fest. Ohne Auswahl s
 | --- | --- |
 | ![Einzelkarte mit Beispieldaten](docs/images/single-dark.png) | ![Mehrstationskarte mit Beispieldaten](docs/images/overview-dark.png) |
 
+| Kompakte Stationen | Abgabe-Kachel |
+| --- | --- |
+| ![Kompaktübersicht mit drei Stationen und ausgeklappten Stationsdetails](docs/images/compact-dark.png) | ![Abgabe-Kachel mit freien Fächern und dem Ergebnis der Paketprüfung](docs/images/delivery-tile-dark.png) |
+
 Der visuelle Editor reicht für die Einrichtung aus. Alternativ kannst du die Mehrstationskarte so in YAML konfigurieren:
 
 ```yaml
