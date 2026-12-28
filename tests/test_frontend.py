@@ -1,11 +1,13 @@
 """Check bundled static assets, automatic loading, and discovery metadata."""
 
+import json
 import re
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
 from homeassistant.setup import async_setup_component
+from homeassistant.util.yaml import load_yaml_dict
 
 from custom_components.dhl_packstation import async_setup
 from custom_components.dhl_packstation.const import DOMAIN
@@ -66,3 +68,17 @@ async def test_entity_metadata_for_cards(hass, entry, mock_dhl):
     assert registry["station_number"] == "189"
     assert registry["address"] == "Industriestr. 10"
     assert DOMAIN == "dhl_packstation"
+
+
+def test_action_fields_are_translated():
+    """Every field of the action editor has a name and description."""
+    root = Path(__file__).parents[1] / "custom_components/dhl_packstation"
+    services = load_yaml_dict(str(root / "services.yaml"))
+    for language in ("de", "en"):
+        text = json.loads((root / f"translations/{language}.json").read_text())
+        for service, definition in services.items():
+            fields = text["services"][service]["fields"]
+            assert set(fields) == set(definition["fields"])
+            assert all(
+                field["name"] and field["description"] for field in fields.values()
+            )

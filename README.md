@@ -33,7 +33,7 @@ Pro Station legt die Integration ein Gerät mit zwölf Entitäten an. Die beiden
 | DHL-Datenstand | Zeitpunkt der DHL-Messung sowie, soweit verfügbar, Zugangszeiten, Bedienung, Briefkastenleerung und DHL-Wochenauslastung |
 | DHL-Daten veraltet oder fehlend | Diagnose für fehlende, zu alte oder unplausible Zeitstempel |
 | Betriebsstatus | In oder außer Betrieb laut DHL; der Originaltext steht im Attribut `dhl_status` |
-| Jetzt zugänglich | Zugang laut regulärem DHL-Wochenplan, mit nächster Öffnung oder Schließung in `next_change`; Feiertage sind nicht berücksichtigt |
+| Jetzt zugänglich | Zugang laut regulärem DHL-Wochenplan, mit nächster Öffnung oder Schließung in `next_change`; an bundesweiten Feiertagen unbekannt, außer bei Zugang rund um die Uhr. Feiertage einzelner Bundesländer sind nicht berücksichtigt |
 | DHL-Auslastung heute | Von DHL erwartete Auslastung für den aktuellen Wochentag: niedrig, mittel oder hoch |
 | Fächer insgesamt (optional) | Alle freien und belegten Fächer des Automaten, mit dem Modell als Attribut |
 | Services (optional) | Anzahl der von DHL gelisteten Services, mit Service- und Barrierefreiheits-Codes als Attribute |
@@ -102,13 +102,29 @@ Im Karteneditor markierst du deine **Favoriten**. Der Stern in der Kartenübersi
 
 Über **Neue Suche** startest du eine weitere Suche, während die erste läuft. Jede Suche hat eigene Stationen, Paketgrößen, Empfänger und optional ein eigenes Ablaufdatum. Im Paketalarm kannst du zwischen den Suchen wechseln und sie einzeln stoppen. Treffer und abgelaufene Suchen bleiben sichtbar, bis du **Eintrag ausblenden** wählst. Die gemeinsamen Suchen werden Home-Assistant-Administratoren angezeigt.
 
-Unter **Suche starten** kannst du **Beim Verlassen von Zuhause** und eine Person wählen, deren Anwesenheit Home Assistant erfasst. Der Alarm prüft beim nächsten Wechsel von „Zuhause“ zu einem anderen bekannten Aufenthaltszustand. Optional wartet er danach bis zu 30 Minuten auf einen Treffer, sofern die gewählte Ablauffrist nicht früher endet. Ohne passende Station bleibt die Benachrichtigung aus.
+Unter **Suche starten** kannst du **Beim Verlassen von Zuhause** und eine Person wählen, deren Anwesenheit Home Assistant erfasst. Der Alarm prüft beim nächsten Wechsel von „Zuhause“ zu einem anderen bekannten Aufenthaltszustand. Optional wartet er danach bis zu 30 Minuten auf einen Treffer, sofern die gewählte Ablauffrist nicht früher endet. Beim Verlassen wird der Stand neu bei DHL abgefragt.
+
+Endet eine Suche ohne Treffer, bekommst du eine Meldung. In der Home-Assistant-App wiederholt **Erneut suchen** dieselbe Suche sofort: für dieselbe Dauer von 1 oder 4 Stunden, sonst für 1 Stunde. Wenn du eine Suche selbst stoppst, kommt keine Meldung.
+
+Für eigene Automationen löst die Integration das Ereignis `dhl_packstation_alarm` aus, mit `type: match` oder `type: ended`, `alarm_id` und `title`. Ein Treffer enthält zusätzlich `station_id`, `station`, `address`, `compartments` und, falls bekannt, `latitude` und `longitude`. Beispiel:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: dhl_packstation_alarm
+    event_data:
+      type: match
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.flur
+```
 
 Automationen können den Paketalarm mit `dhl_packstation.start_alarm` und `dhl_packstation.stop_alarm` steuern. Verwende für parallele Suchen eine eigene `alarm_id` je Suche und dieselbe ID beim Stoppen. Ohne `alarm_id` steuern bestehende Automationen weiterhin die Standardsuche. Für einen Alarm beim Verlassen gibst du optional `departure_person` mit einer `person.*`-Entität und `continue_after_departure` an. Mit `navigation` kannst du eine Liste aus `apple`, `google` und `osm` übergeben. Ohne Angabe verwendet die Aktion Apple Karten und Google Maps. [Vorschau der Paketsuche mit Beispieldaten](docs/images/package-trip.png)
 
 ## Zugangszeiten, Standortkarte und Auslastung
 
-Unter **Bedienung** steht, ob der Automat ein Display hat, per App bedient wird oder beides unterstützt. **Zugangszeiten** zeigt die regulären Zeiten am Standort. Liefert DHL nur Geschäftsöffnungszeiten, stehen sie separat unter **Öffnungszeiten**. Fehlende Angaben bleiben als unbekannt sichtbar. Feiertagsabweichungen sind im Wochenplan nicht enthalten.
+Unter **Bedienung** steht, ob der Automat ein Display hat, per App bedient wird oder beides unterstützt. **Zugangszeiten** zeigt die regulären Zeiten am Standort. Liefert DHL nur Geschäftsöffnungszeiten, stehen sie separat unter **Öffnungszeiten**. Fehlende Angaben bleiben als unbekannt sichtbar. An bundesweiten Feiertagen gilt der Zugang als unbekannt, außer bei Zugang rund um die Uhr. Feiertage einzelner Bundesländer sind nicht berücksichtigt.
 
 Die **Standortkarte** lädt beim Öffnen. Für ausgewählte Stationen mit Koordinaten zeigt sie die Positionen auf einer gemeinsamen Karte. Die Routenlinks stehen auch in den Stationsdetails.
 

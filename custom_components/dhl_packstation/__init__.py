@@ -3,13 +3,18 @@
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .activity import PackstationActivity
 from .api import POSTSTATION, PackstationClient
 from .const import CONF_PRIMARY_KEY, DOMAIN
-from .coordinator import PackstationConfigEntry, PackstationCoordinator
+from .coordinator import (
+    PackstationConfigEntry,
+    PackstationCoordinator,
+    no_data_issue_id,
+)
 from .frontend import async_setup_cards
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
@@ -61,4 +66,5 @@ async def async_remove_entry(
     hass: HomeAssistant, entry: PackstationConfigEntry
 ) -> None:
     """Discard the local history of a removed station."""
+    ir.async_delete_issue(hass, DOMAIN, no_data_issue_id(entry))
     await hass.data[DOMAIN].async_remove_station(entry.data[CONF_PRIMARY_KEY])

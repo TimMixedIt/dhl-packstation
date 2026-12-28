@@ -3,8 +3,10 @@ start_alarm:
     stations:
       required: true
       selector:
-        text:
+        device:
           multiple: true
+          filter:
+            integration: dhl_packstation
     s:
       selector:
         number:

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.1b1
+
+Beta for testing.
+
+- A departure alarm now asks DHL for current counts when the person leaves home, and uses the last successful answer if that request fails. A pause requested by DHL still applies.
+- A package search that ends without a match now sends a message, including searches with a deadline that were started by automations. Mobile app messages have a button that repeats the search, for the same 1 or 4 hours or otherwise for 1 hour. Stopping a search stays silent.
+- Name and describe the departure fields of the `start_alarm` action in German and English.
+- Fire a `dhl_packstation_alarm` event when a search matches or ends without a match, for automations.
+- Pick stations from a device list in the action editor. DHL identifiers keep working in YAML.
+- Show the card picker names and descriptions in German or English.
+- Add a diagnostics download without location data, and a repair notice after 24 hours without current counts.
+- Treat scheduled access as unknown on nationwide German public holidays unless a station is accessible 24/7. Searches limited to access hours wait until the holiday is over. State holidays are not considered.
+
 ## 0.8.0
 
 - Add optional station recommendations, comparisons for a two-stop drop-off, a weekly heatmap, and historical drop-off windows for the full package request.

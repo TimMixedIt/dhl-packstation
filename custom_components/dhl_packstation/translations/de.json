@@ -114,8 +114,8 @@
       "description": "Einmal benachrichtigen, wenn an einer ausgewählten Station genug Fächer frei sind.",
       "fields": {
         "stations": {
-          "name": "Stationskennungen",
-          "description": "DHL-Kennungen der eingerichteten Stationen."
+          "name": "Stationen",
+          "description": "Eingerichtete Stationen. In YAML gehen auch DHL-Kennungen."
         },
         "s": {
           "name": "S",
@@ -140,6 +140,14 @@
         "require_access": {
           "name": "Nur während der Zugangszeit melden",
           "description": "Auf ein Zeitfenster laut DHL-Wochenplan warten."
+        },
+        "departure_person": {
+          "name": "Beim Verlassen von Zuhause",
+          "description": "Person, bei deren Aufbruch die Stationen geprüft werden. Leer lassen, um sofort zu suchen."
+        },
+        "continue_after_departure": {
+          "name": "Nach dem Losfahren weitersuchen",
+          "description": "Ohne Treffer beim Verlassen noch bis zu 30 Minuten weitersuchen."
         },
         "notifier": {
           "name": "Benachrichtigungskanal",
@@ -172,6 +180,12 @@
           "description": "Gemeinsame Kennung zum Starten und Stoppen dieser Suche. Ohne Angabe wird der bisherige Standardalarm verwendet."
         }
       }
+    }
+  },
+  "issues": {
+    "no_data": {
+      "title": "Keine aktuellen Daten für {station}",
+      "description": "DHL liefert seit mindestens 24 Stunden keine aktuellen Fachzahlen für diese Station. Prüfe die Station im DHL-Standortfinder. Manche Stationen melden nie Fachzahlen. Dann kannst du diesen Hinweis ignorieren oder die Station entfernen."
     }
   }
 }
