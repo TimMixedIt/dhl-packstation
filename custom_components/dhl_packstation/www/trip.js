@@ -3,7 +3,7 @@ import { SIZES } from "./data.js";
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const DAY_MINUTES = 1440;
 const STATION_CLOCK = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/Berlin", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 const CLOCK_TIME = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
 const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -11,7 +11,10 @@ const clock = (minute) => [Math.floor(minute / 60), minute % 60].map(value => St
 
 function stationTime(now) {
   const parts = Object.fromEntries(STATION_CLOCK.formatToParts(now).map(({ type, value }) => [type, value]));
-  return { day: WEEKDAYS.indexOf(parts.weekday.toLowerCase()), minute: Number(parts.hour) * 60 + Number(parts.minute) };
+  return {
+    day: WEEKDAYS.indexOf(parts.weekday.toLowerCase()), minute: Number(parts.hour) * 60 + Number(parts.minute),
+    date: Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)),
+  };
 }
 
 export function collectionTimes(schedule, day) {
@@ -45,10 +48,26 @@ export function weeklyWindows(hours) {
   });
 }
 
+function easter(year) {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const j = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7;
+  const value = h + j - 7 * Math.floor((a + 11 * h + 22 * j) / 451) + 114;
+  return Date.UTC(year, Math.floor(value / 31) - 1, value % 31 + 1);
+}
+
+// Public holidays in every German state, matching trip.py.
+function isHoliday(timestamp) {
+  const date = new Date(timestamp);
+  const fixed = ["1-1", "5-1", "10-3", "12-25", "12-26"].includes(`${date.getUTCMonth() + 1}-${date.getUTCDate()}`);
+  return fixed || [-2, 1, 39, 50].includes(Math.round((timestamp - easter(date.getUTCFullYear())) / 86_400_000));
+}
+
 export function scheduledAccess(hours, now = new Date()) {
   if (hours?.kind !== "access") return { state: "unknown" };
-  const { day, minute } = stationTime(now);
+  const { day, minute, date } = stationTime(now);
   const schedule = weeklyWindows(hours);
+  const holidays = Array.from({ length: 9 }, (_, offset) => offset).filter(offset => isHoliday(date + offset * 86_400_000));
   const intervals = [];
   for (let offset = -1; offset <= 7; offset++) {
     for (const [start, end] of schedule[(day + offset + 7) % 7]) {
@@ -68,10 +87,13 @@ export function scheduledAccess(hours, now = new Date()) {
   });
   for (const [start, end] of merged) {
     if (start <= minute && minute < end) {
-      return end - minute >= 7 * DAY_MINUTES ? { state: "always" } : boundary("open", end);
+      if (end - minute >= 7 * DAY_MINUTES) return { state: "always" };
+      if (holidays[0] === 0) break;
+      return boundary("open", holidays.length ? Math.min(end, holidays[0] * DAY_MINUTES) : end);
     }
     if (start > minute) {
-      if (!schedule[day].length) return { state: "unknown" };
+      if (holidays[0] === 0 || !schedule[day].length) return { state: "unknown" };
+      if (holidays.includes(Math.floor(start / DAY_MINUTES))) return { state: "closed" };
       for (let offset = 1; offset < Math.floor(start / DAY_MINUTES); offset++) {
         if (!schedule[(day + offset) % 7].length) return { state: "closed" };
       }

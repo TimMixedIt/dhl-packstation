@@ -65,6 +65,19 @@ const translations = {
   },
 };
 
+// The card picker reads these before any card receives hass.
+export function pickerCard(type, de, en) {
+  const pick = index => {
+    const lang = globalThis.document?.querySelector("home-assistant")?.hass?.language ?? globalThis.navigator?.language;
+    return (lang?.startsWith("de") ? de : en)[index];
+  };
+  return {
+    type, preview: true, documentationURL: "https://github.com/TimMixedIt/dhl-packstation#dashboard-cards",
+    get name() { return pick(0); },
+    get description() { return pick(1); },
+  };
+}
+
 export function language(hass) {
   return (hass?.locale?.language || hass?.language || "en").startsWith("de") ? "de" : "en";
 }

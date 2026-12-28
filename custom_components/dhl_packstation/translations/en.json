@@ -114,8 +114,8 @@
       "description": "Notify once when a selected station has enough free compartments.",
       "fields": {
         "stations": {
-          "name": "Station IDs",
-          "description": "DHL identifiers of configured stations."
+          "name": "Stations",
+          "description": "Configured stations. YAML also accepts DHL identifiers."
         },
         "s": {
           "name": "S",
@@ -180,6 +180,12 @@
           "description": "Use the same ID to start and stop this search. Leave blank to use the original default alarm."
         }
       }
+    }
+  },
+  "issues": {
+    "no_data": {
+      "title": "No current data for {station}",
+      "description": "DHL has not reported current compartment counts for this station for at least 24 hours. Check the station in the DHL location finder. Some stations never report counts. In that case you can ignore this notice or remove the station."
     }
   }
 }

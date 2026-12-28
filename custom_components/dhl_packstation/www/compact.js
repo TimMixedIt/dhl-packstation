@@ -1,4 +1,5 @@
 import {
+  pickerCard,
   SIZES, availableCount, escapeHTML as esc, language, selectedStations,
   stationName, stations, status, text, validateConfig,
 } from "./data.js";
@@ -243,10 +244,12 @@ if (!customElements.get("dhl-packstation-compact-card")) customElements.define("
 if (!customElements.get("dhl-packstation-delivery-card")) customElements.define("dhl-packstation-delivery-card", DeliveryCard);
 window.customCards = window.customCards || [];
 for (const card of [
-  { type: "dhl-packstation-compact-card", name: "DHL Packstation · Kompakte Stationen", description: "Fachzahlen mehrerer Stationen auf kleinem Raum." },
-  { type: "dhl-packstation-delivery-card", name: "DHL Packstation · Abgabe-Kachel", description: "Fachzahlen und optionaler Paketvergleich einer Station." },
+  pickerCard("dhl-packstation-compact-card",
+    ["DHL Packstation · Kompakte Stationen", "Fachzahlen mehrerer Stationen auf kleinem Raum."],
+    ["DHL Packstation · Compact stations", "Compartment counts of several stations in little space."]),
+  pickerCard("dhl-packstation-delivery-card",
+    ["DHL Packstation · Abgabe-Kachel", "Fachzahlen und optionaler Paketvergleich einer Station."],
+    ["DHL Packstation · Drop-off tile", "Counts and an optional parcel check for one station."]),
 ]) {
-  if (!window.customCards.some(item => item.type === card.type)) {
-    window.customCards.push({ ...card, preview: true, documentationURL: "https://github.com/TimMixedIt/dhl-packstation#dashboard-cards" });
-  }
+  if (!window.customCards.some(item => item.type === card.type)) window.customCards.push(card);
 }

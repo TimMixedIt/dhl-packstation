@@ -14,6 +14,7 @@ from homeassistant.components import websocket_api
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
@@ -41,7 +42,9 @@ from .trip import STATION_TIMEZONE, allocate, compartment_summary, scheduled_acc
 
 SIGNAL_ALARM_UPDATED = f"{DOMAIN}_alarm_updated"
 DEFAULT_ALARM = "default"
+DEVICE_ID = re.compile(r"[0-9A-Za-z]{26,36}")
 RETRY_ACTION = "DHL_PACKSTATION_RETRY_"
+ALARM_EVENT = f"{DOMAIN}_alarm"
 MOBILE_ACTION_EVENT = "mobile_app_notification_action"
 # Older searches end quietly, for example after a long Home Assistant outage.
 ENDED_NOTICE_LIMIT = timedelta(hours=12)
@@ -56,7 +59,10 @@ def _count(value: int) -> int:
 
 
 def _station_id(value: str) -> str:
-    if not valid_primary_key(value):
+    """Accept a DHL identifier or a Home Assistant device ID."""
+    if not valid_primary_key(value) and not (
+        isinstance(value, str) and DEVICE_ID.fullmatch(value)
+    ):
         raise probatio.Invalid("Invalid station identifier")
     return value
 
@@ -327,9 +333,19 @@ class PackstationActivity:
                     del self.alarms[identifier]
             await self._async_save_alarm()
 
+    def _station_key(self, value: str) -> str:
+        """Translate the device picked in the action editor."""
+        if valid_primary_key(value):
+            return value
+        if device := dr.async_get(self.hass).async_get(value):
+            for domain, key in device.identifiers:
+                if domain == DOMAIN:
+                    return key
+        raise HomeAssistantError("Select configured stations")
+
     def _request_data(self, data: dict) -> tuple[dict, list]:
         sizes = {size: data[size] for size in COMPARTMENTS}
-        stations = list(dict.fromkeys(data["stations"]))
+        stations = list(dict.fromkeys(map(self._station_key, data["stations"])))
         configured = self.hass.config_entries.async_entries(DOMAIN)
         if not any(sizes.values()) or not stations:
             raise HomeAssistantError("Select at least one station and one package")
@@ -816,6 +832,20 @@ class PackstationActivity:
                     # A match existed, so do not report an unsuccessful search.
                     if not await self._async_expire_if_due(quiet=match.id):
                         await self._async_save_alarm()
+            return
+        # Fired after delivery, so a retried notification cannot repeat the event.
+        event = {
+            "type": "match",
+            "alarm_id": match.id,
+            "title": request.get("title", ""),
+            "station_id": data.primary_key,
+            "station": station,
+            "address": data.address,
+            "compartments": compartments,
+        }
+        if data.coordinates is not None:
+            event["latitude"], event["longitude"] = data.coordinates
+        self.hass.bus.async_fire(ALARM_EVENT, event)
 
     @callback
     def _queue_ended(
@@ -903,6 +933,15 @@ class PackstationActivity:
                 _LOGGER.warning(
                     "Could not report an ended package search (%s)", type(err).__name__
                 )
+
+            self.hass.bus.async_fire(
+                ALARM_EVENT,
+                {
+                    "type": "ended",
+                    "alarm_id": identifier,
+                    "title": alarm.get("title", ""),
+                },
+            )
 
         # Searches can expire during startup, before notify actions exist.
         async_at_started(self.hass, send)

@@ -1,4 +1,4 @@
-import { SIZES, language, escapeHTML as esc, relativeTimestamp, selectedStations, stations, status, text, validateConfig } from "./data.js";
+import { SIZES, language, pickerCard, escapeHTML as esc, relativeTimestamp, selectedStations, stations, status, text, validateConfig } from "./data.js";
 import { styles } from "./styles.js";
 import { chevron, helpDialog, locker, overviewView, singleView } from "./view.js";
 import "./editor.js";
@@ -385,8 +385,12 @@ if (!customElements.get("dhl-packstation-card")) customElements.define("dhl-pack
 if (!customElements.get("dhl-packstation-overview-card")) customElements.define("dhl-packstation-overview-card", PackstationOverviewCard);
 window.customCards = window.customCards || [];
 for (const card of [
-  { type: "dhl-packstation-card", name: "DHL Packstation · Freie Fächer", description: "Eine Packstation mit S/M/L/XL im DHL-Stil.", preview: true },
-  { type: "dhl-packstation-overview-card", name: "DHL Packstation · Mehrere Stationen", description: "Freie Fächer mehrerer Packstationen vergleichen.", preview: true },
+  pickerCard("dhl-packstation-card",
+    ["DHL Packstation · Freie Fächer", "Eine Packstation mit S/M/L/XL im DHL-Stil."],
+    ["DHL Packstation · Free compartments", "One Packstation with S/M/L/XL in DHL style."]),
+  pickerCard("dhl-packstation-overview-card",
+    ["DHL Packstation · Mehrere Stationen", "Freie Fächer mehrerer Packstationen vergleichen."],
+    ["DHL Packstation · Multiple stations", "Compare free compartments across Packstations."]),
 ]) {
-  if (!window.customCards.some((item) => item.type === card.type)) window.customCards.push({ ...card, documentationURL: "https://github.com/TimMixedIt/dhl-packstation#dashboard-cards" });
+  if (!window.customCards.some((item) => item.type === card.type)) window.customCards.push(card);
 }

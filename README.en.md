@@ -23,7 +23,7 @@ Each station becomes one device with twelve entities. You can enable the two opt
 | DHL data timestamp | The time of DHL's live observation, plus reported weekday utilization, operation type, regular access times and mailbox collection times as attributes when available |
 | DHL data stale or missing | A diagnostic problem indicator for missing, old, or implausibly future-dated timestamps |
 | Operating status | In or out of operation as reported by DHL; the original wording is in the `dhl_status` attribute |
-| Accessible now | Whether DHL's regular weekly schedule allows access, with the next opening or closing time in `next_change`; public holidays are not considered |
+| Accessible now | Whether DHL's regular weekly schedule allows access, with the next opening or closing time in `next_change`; unknown on nationwide holidays unless access is 24/7, state holidays are not considered |
 | DHL utilization today | DHL's expected utilization for the current weekday: low, medium or high |
 | Total compartments (optional) | All compartments of the locker, free or occupied, with the hardware model as an attribute |
 | Services (optional) | Number of services listed by DHL, with service and accessibility codes as attributes |
@@ -48,7 +48,7 @@ Open **DHL Packstation** with the button or find it under **Settings → Marketp
 
 Enter the station's postal code and number. Leave the station number empty to search for nearby Packstations, Poststations and DeinFach lockers. You can filter by station type or display availability and see the operating mode when DHL reports it. Stations already set up are hidden from the results. Setup uses the public DHL location finder and requires no DHL account or developer key.
 
-To upgrade from a beta or older release, select **0.8.1** in the version picker if needed, restart Home Assistant and reload the dashboard. Existing station entries, entity IDs and card settings carry over.
+To upgrade from a beta or older release, select **0.8.0** in the version picker if needed, restart Home Assistant and reload the dashboard. Existing station entries, entity IDs and card settings carry over.
 
 ### Manual ZIP installation
 
@@ -129,13 +129,15 @@ As a Home Assistant administrator, you can save reusable templates for your acco
 2. Select the stations to watch and where to send the notification. **HA inbox (no push)** adds a message to the Home Assistant notification bell. Select a device registered with the Companion app for push.
 3. Choose **Start search**. The search survives a restart and fires once when a single selected station reports enough fresh compartments. It can fire immediately. Choose **Stop search** to cancel the selected search.
 
-The comparison ranks selected stations with fitting compartments and scheduled access first. With no package request, it follows the card's configured order. Enable **Allow larger compartments** to use the smallest fitting compartment for each package whenever a larger size is needed. Enable **Notify only during access hours** to wait for a known window in the regular DHL schedule. The access plan does not include holiday exceptions. For stations with coordinates, notifications include directions to the apps selected under **Features → Directions** when the search starts. Choose any combination of Apple Maps, Google Maps and OpenStreetMap, or leave all three unchecked.
+The comparison ranks selected stations with fitting compartments and scheduled access first. With no package request, it follows the card's configured order. Enable **Allow larger compartments** to use the smallest fitting compartment for each package whenever a larger size is needed. Enable **Notify only during access hours** to wait for a known window in the regular DHL schedule. On nationwide holidays, access counts as unknown unless a station is accessible 24/7; state holidays are not considered. For stations with coordinates, notifications include directions to the apps selected under **Features → Directions** when the search starts. Choose any combination of Apple Maps, Google Maps and OpenStreetMap, or leave all three unchecked.
 
 Use **New search** to run another search while one is already waiting. Each search can have its own station selection, package sizes, recipient, and deadline. Switch between searches to check or stop them individually. Matched and expired searches stay in the list until you choose **Dismiss**. The shared list is visible to Home Assistant administrators.
 
 Set **Start search** to **When leaving home** and choose a tracked person. The alarm checks on their next transition from home to another known location state. It can keep searching for up to 30 minutes afterwards, subject to the selected expiry. Leaving home requests current counts from DHL.
 
 A search that ends without a match sends a message. In the Home Assistant app, **Search again** repeats the same search right away, for the same 1 or 4 hours or otherwise for 1 hour. Stopping a search yourself sends nothing.
+
+For your own automations, the integration fires a `dhl_packstation_alarm` event with `type: match` or `type: ended`, `alarm_id` and `title`. A match also contains `station_id`, `station`, `address`, `compartments` and, if known, `latitude` and `longitude`. Trigger on the event type and filter with `event_data`, for example to switch on a light or speak a message.
 
 Automations can use `dhl_packstation.start_alarm` and `dhl_packstation.stop_alarm`. Use a separate `alarm_id` for each simultaneous search and pass the same ID when stopping it. Existing actions without an `alarm_id` continue to control the default search. To wait for departure, pass a `person.*` entity in `departure_person` and optionally set `continue_after_departure`. Optionally pass a `navigation` list using `apple`, `google` and `osm`. Omitting the list keeps Apple Maps and Google Maps.
 
