@@ -37,6 +37,7 @@ export function singleView(station, config, hass, preference) {
     <div class="sizes-header"><h2>${esc(labels.sizes)}</h2><button class="info" data-action="info" aria-label="${esc(labels.info)}">${info}</button></div>
     <div class="grid">${SIZES.map((size) => compartment(station, size, config, labels)).join("")}</div>
     ${updated(station, hass)}${stationSummary(station, hass, true, config.navigation, preference)}
+    ${config.show_size_check ? '<div class="size-check-slot"></div>' : ""}
     ${config.show_availability_heatmap ? '<div class="insights-slot"></div>' : ""}
     ${config.show_disclaimer !== false ? `<p class="note">${esc(labels.disclaimer)}</p>` : ""}
   </div>`;
@@ -61,6 +62,7 @@ export function overviewView(items, config, hass, preferences = new Map()) {
       <legend>${esc(copy.sizes)}</legend>
       <div>${SIZES.map(size => `<label>${size.toUpperCase()}<input name="${size}" type="number" min="0" max="99" value="0"></label>`).join("")}</div>
       <label class="local-plan-option"><input name="larger" type="checkbox">${esc(copy.allowLarger)}</label>
+      <div class="size-check-slot"></div>
     </fieldset>` : ""}
     <div class="compare" style="--station-columns:${tracks}" role="region" aria-label="${esc(copy.comparison)}">
       ${config.show_recommendation ? '<section class="station-recommendation recommendation" hidden></section>' : ""}

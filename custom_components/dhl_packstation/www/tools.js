@@ -1,3 +1,4 @@
+import { sizeCheck } from "./size.js";
 import { SIZES, escapeHTML as esc, language, navigationApps, stationName } from "./data.js";
 import { COPY, coordinates, fitLabel, packageFit, stationAccess } from "./station-view.js";
 import { alarmPanel, mapPanel, notifierLabel, requestedSizes, toolButton, toolsStyles } from "./tools-view.js";
@@ -8,6 +9,13 @@ class PackstationTools extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._templates = [];
     this._templateName = "";
+    this.shadowRoot.addEventListener("packstation-add", (event) => {
+      const field = this.shadowRoot.querySelector("form")?.elements[event.detail.size];
+      if (!field) return;
+      field.value = event.detail.count = Math.min(99, (Number(field.value) || 0) + 1);
+      this.refreshFit();
+      this.dispatchEvent(new Event("packstation-demand"));
+    });
     this.shadowRoot.addEventListener("click", (event) => {
       const search = event.target.closest("button[data-alarm-id]");
       if (search) {
@@ -105,6 +113,7 @@ class PackstationTools extends HTMLElement {
     this._subscribeAlarms(this._showAlarm ? hass?.connection : null);
     if (this._map) this._map.hass = hass;
     this._render();
+    this._sizeCheck?.update(this._hass);
     this.refreshFit();
   }
 
@@ -424,13 +433,20 @@ class PackstationTools extends HTMLElement {
           editing: this._editingTemplate, name: this._templateName, deadline, expired: this._alarm.status === "expired", compact: this._templateCompact && Boolean(draft),
           alarms, selectedAlarm: this._selectedAlarm, recipient, people, departurePending: this._alarm.departure_pending }) : ""}
       ${this._showMap ? mapPanel(labels, mapItems, this._hass, this._navigation) : ""}`;
+    const slot = this.shadowRoot.querySelector(".size-check-slot");
+    if (slot) {
+      this._sizeCheck ??= sizeCheck();
+      this._sizeCheck.update(this._hass);
+      slot.replaceWith(this._sizeCheck);
+    }
     if (this._submitting) this._setSubmitting(true);
     this._mapEntities = mapItems.map(item => ({ entity: item.entities.free_total.entityId, name: item.customName || stationName(item), label_mode: "state" }));
     if (locations === this._locations && this._map) this.shadowRoot.querySelector(".map-content")?.append(this._map);
     else this._map = null;
     this._locations = locations;
     this._syncPanels();
-    if (focused) {
+    if (focused && focused === this._sizeCheck) focused.restoreFocus();
+    else if (focused) {
       const replacement = [...this.shadowRoot.querySelectorAll("button,input,select")].find(element =>
         element.tagName === focused.tagName && element.name === focused.name
         && (element.name !== "station" || element.value === focused.value)

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add "Will my parcel fit?": enter length, width and height to get the compartment size. It is part of the package alarm and the card's own package input, where the result can be added as a parcel, and an optional section of the single-station card (`show_size_check`) that shows the free compartments. S to L use guide values from third-party measurements, XL DHL's maximum of 75 × 60 × 40 cm.
+
 ## 0.8.1b1
 
 Beta for testing.

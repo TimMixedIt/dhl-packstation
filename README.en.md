@@ -115,6 +115,8 @@ The card picker also includes **DHL Packstation · Kompakte Stationen** for a co
 
 In the multi-station card editor, use **Features** to enable the **recommended station**, **best drop-off times** and **two-station split** independently. The single-station card also offers the **weekly heatmap** toggle. The new views are off by default. When the package alarm is hidden, enter your packages directly on the card.
 
+Open **Will my parcel fit?** and enter length, width and height to get the compartment size. It is part of the package alarm and the card's package input, where you can add the result as a parcel. On the single-station card, enable it under **Features** (`show_size_check`) to also see the free compartments. DHL only publishes the maximum of 75 × 60 × 40 cm. The limits for S (7.5 cm high), M (17 cm) and L (37 cm), each up to 60 × 43 cm, are guide values from [paketda.de's measurements](https://www.paketda.de/packstation/fachgroessen.html).
+
 - The station recommendation considers fit, scheduled access, remaining compartments in the requested sizes and the age of the DHL data.
 - The two-station plan shows which packages to drop off at each stop when none of the considered stations can fit them all. Availability is based on the last reported counts.
 - The heatmap shows the historical fit rate for one size and quantity. Best drop-off times checks the complete package request at the same station. Both use simultaneous counts over up to eight weeks, with at least three dates per two-hour window. Full counts are recorded locally from the update onward.

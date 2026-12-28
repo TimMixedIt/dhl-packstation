@@ -36,6 +36,7 @@ async def test_cards_register_once_per_integration(hass):
             "tools.js",
             "tools-view.js",
             "station-view.js",
+            "size.js",
         ]:
             assert (Path(config.path) / name).is_file()
     assert hass.data[DATA_EXTRA_MODULE_URL] == {f"{config.url_path}/cards.js"}

@@ -108,8 +108,8 @@ class PackstationCardEditor extends HTMLElement {
     const selected = new Set(overview ? this._config.stations : []);
     const favorites = new Set(this._config.favorite_stations ?? this._config.favorites);
     const featureLabels = language(this._hass) === "de"
-      ? { heatmap: "Wochen-Heatmap anzeigen", times: "Beste Abgabezeiten anzeigen", recommendation: "Stationsempfehlung anzeigen", split: "Aufteilung auf zwei Stationen vorschlagen" }
-      : { heatmap: "Show weekly heatmap", times: "Show best drop-off times", recommendation: "Show recommended station", split: "Suggest splitting packages across two stations" };
+      ? { heatmap: "Wochen-Heatmap anzeigen", times: "Beste Abgabezeiten anzeigen", recommendation: "Stationsempfehlung anzeigen", size: "„Passt mein Paket?“ anzeigen", split: "Aufteilung auf zwei Stationen vorschlagen" }
+      : { heatmap: "Show weekly heatmap", times: "Show best drop-off times", recommendation: "Show recommended station", size: "Show “Will my parcel fit?”", split: "Suggest splitting packages across two stations" };
     const featureSwitch = (name, label) => `<label class="switch">${esc(label)}<input type="checkbox" role="switch" name="${name}" ${this._config[name] ? "checked" : ""}></label>`;
     const navigationLabels = { google: "Google Maps", apple: labels.navigationApple, osm: "OpenStreetMap" };
     const apps = navigationApps(this._config.navigation);
@@ -186,7 +186,7 @@ class PackstationCardEditor extends HTMLElement {
     </fieldset>
     <fieldset><legend>${esc(labels.features)}</legend>
       ${featureSwitch("show_availability_heatmap", featureLabels.heatmap)}
-      ${overview ? featureSwitch("show_best_dropoff_times", featureLabels.times) + featureSwitch("show_recommendation", featureLabels.recommendation) + featureSwitch("show_split_suggestion", featureLabels.split) : ""}
+      ${overview ? featureSwitch("show_best_dropoff_times", featureLabels.times) + featureSwitch("show_recommendation", featureLabels.recommendation) + featureSwitch("show_split_suggestion", featureLabels.split) : featureSwitch("show_size_check", featureLabels.size)}
       ${overview ? `<label class="switch">${esc(labels.showAlarm)}<input type="checkbox" role="switch" name="show_package_alarm" ${this._config.show_package_alarm !== false ? "checked" : ""}></label>
       <label class="switch">${esc(labels.showMap)}<input type="checkbox" role="switch" name="show_station_map" ${this._config.show_station_map !== false ? "checked" : ""}></label>` : ""}
       <div role="group" aria-labelledby="navigation-label" aria-describedby="navigation-hint">
