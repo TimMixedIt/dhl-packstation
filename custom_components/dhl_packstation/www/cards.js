@@ -5,6 +5,7 @@ import "./editor.js";
 import "./tools.js";
 import "./compact.js";
 import "./insights.js";
+import { sizeCheck } from "./size.js";
 import { recommendationView, recommendStation } from "./planner.js";
 import { splitStations, splitView } from "./split.js";
 import { COPY, fitLabel, nextCollectionLabel, packageFit, quickStatus, stationAccess, weekdayLabel, windowRows } from "./station-view.js";
@@ -19,6 +20,13 @@ class PackstationCard extends HTMLElement {
     this._planDemand = {};
     this._planMarkup = new WeakMap();
     this.shadowRoot.addEventListener("click", (event) => this._click(event));
+    this.shadowRoot.addEventListener("packstation-add", (event) => {
+      const field = this.shadowRoot.querySelector(`.local-plan input[name="${event.detail.size}"]`);
+      if (!field) return;
+      field.value = event.detail.count = Math.min(99, (Number(field.value) || 0) + 1);
+      this._planDemand[event.detail.size] = event.detail.count;
+      this._updateComparison();
+    });
     this.shadowRoot.addEventListener("toggle", (event) => {
       const details = event.target;
       if (details.matches(".size-pattern")) {
@@ -78,6 +86,12 @@ class PackstationCard extends HTMLElement {
   setConfig(config) { this._config = validateConfig(config, this.overview); this._render(); }
   set hass(hass) { this._hass = hass; this._render(); }
 
+  _updateSizeCheck() {
+    const slot = this.shadowRoot.querySelector(".size-check-slot");
+    if (slot) slot.replaceWith(this._sizeCheck ??= sizeCheck());
+    if (this._sizeCheck?.isConnected) this._sizeCheck.update(this._hass, this.overview ? null : this._items[0]);
+  }
+
   _click(event) {
     const button = event.target.closest?.("button[data-action]");
     if (!button) return;
@@ -135,6 +149,7 @@ class PackstationCard extends HTMLElement {
       this._tools?.update(this._hass, this._items, all, this._config);
       this._updateComparison();
       if (!this.overview) this._updateInsights();
+      this._updateSizeCheck();
       return;
     }
     const dialogOpen = this.shadowRoot.querySelector("dialog")?.open;
@@ -166,6 +181,8 @@ class PackstationCard extends HTMLElement {
       this._updateComparison();
     }
     if (!this.overview) this._updateInsights();
+    this._updateSizeCheck();
+    if (previousFocus && previousFocus === this._sizeCheck) this._sizeCheck.restoreFocus();
     if (dialogOpen) this.shadowRoot.querySelector("dialog").showModal();
     else if (planFocus) this.shadowRoot.querySelector(`.local-plan [name="${planFocus}"]`)?.focus({ preventScroll: true });
     else if (patternFocus) {

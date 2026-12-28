@@ -151,6 +151,7 @@ export function alarmPanel(labels, { state, requested, matchName, compartments, 
     <fieldset><legend>${esc(labels.sizes)}</legend><div class="pack-counts">
       ${SIZES.map(size => `<label>${size.toUpperCase()}<input type="number" inputmode="numeric" min="0" max="99" step="1" name="${size}" value="${esc(draft?.get(size) ?? 0)}"></label>`).join("")}
     </div></fieldset>
+    <div class="size-check-slot"></div>
     <div class="alarm-options">
       <label class="station-choice"><input type="checkbox" name="allow_larger" ${draft?.has("allow_larger") ? "checked" : ""}><span class="station-caption">${esc(labels.allowLarger)}</span></label>
       <label class="station-choice"><input type="checkbox" name="require_access" ${draft?.has("require_access") ? "checked" : ""}><span class="station-caption">${esc(labels.requireAccess)}</span></label>

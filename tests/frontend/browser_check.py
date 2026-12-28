@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlparse
 
 from planning_check import check_alarm_submit, check_planning
 from playwright.async_api import async_playwright
+from size_check import check_parcel_size
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -1128,6 +1129,7 @@ async def main():
             )
             await feature_page.evaluate("window.ready")
             await check_feature_cards(feature_page, artifact_dir)
+            await check_parcel_size(feature_page, artifact_dir)
             checks.append(
                 "favorite editor, alternatives, status, typical time windows, saved templates and alarm expiry"
             )

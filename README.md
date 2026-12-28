@@ -18,7 +18,7 @@ Die Integration ist ein unabhängiges Community-Projekt.
 
 Voraussetzung ist **Home Assistant 2026.10.4 oder neuer**. Für eine selbst verwaltete Core-Installation brauchst du Python ab 3.14.2. Home Assistant muss `www.dhl.de` per HTTPS erreichen können. Die Einrichtung nutzt den öffentlichen DHL-Standortfinder. Ein DHL-Konto oder Entwicklerschlüssel ist dafür entbehrlich.
 
-Zum Update von einer Beta oder einer älteren Version wählst du bei Bedarf **0.8.0** in der Versionsauswahl. Nach dem Update Home Assistant neu starten und das Dashboard neu laden. Die Integration übernimmt vorhandene Stationen, Entitäts-IDs und Karteneinstellungen.
+Zum Update von einer Beta oder einer älteren Version wählst du bei Bedarf **1.0.0** in der Versionsauswahl. Nach dem Update Home Assistant neu starten und das Dashboard neu laden. Die Integration übernimmt vorhandene Stationen, Entitäts-IDs und Karteneinstellungen.
 
 Für die manuelle Installation entpackst du das Installations-ZIP des Releases und kopierst `custom_components/dhl_packstation` in den Home-Assistant-Konfigurationsordner. Die Datei `manifest.json` muss direkt in `custom_components/dhl_packstation` liegen. Danach folgst du ab Schritt 2 der Einrichtung. [Ausführliche Installationsanleitung](docs/INSTALLATION_DE.md)
 
@@ -54,6 +54,8 @@ Die Integration lädt die Karten automatisch. Wenn du die Integration gerade ein
 Zusätzlich stehen **DHL Packstation · Kompakte Stationen** und **DHL Packstation · Abgabe-Kachel** zur Auswahl. Die kompakte Karte zeigt mehrere Stationen mit einblendbaren Details. Die Abgabe-Kachel zeigt eine Station und kann einen im Editor hinterlegten Paketbedarf prüfen.
 
 In der Mehrstationskarte lassen sich **Stationsempfehlung**, **Beste Abgabezeiten** und **Aufteilung auf zwei Stationen** unter **Funktionen** unabhängig einschalten. **Wochen-Heatmap** kannst du auch auf der Einzelkarte einschalten. Die neuen Ansichten sind zunächst ausgeschaltet. Ist der Paketalarm ausgeblendet, kannst du den Paketbedarf für den Vergleich direkt auf der Karte eingeben.
+
+Unter **Passt mein Paket?** gibst du Länge, Breite und Höhe ein und erfährst die Fachgröße. Du findest das im Paketalarm und bei der Paketeingabe auf der Karte, dort fügst du das Ergebnis direkt als Paket hinzu. Auf der Einzelkarte schaltest du es unter **Funktionen** ein (`show_size_check`) und siehst dazu die freien Fächer. DHL nennt nur das Höchstmaß von 75 × 60 × 40 cm. Die Grenzen für S (7,5 cm hoch), M (17 cm) und L (37 cm), jeweils bis 60 × 43 cm, stammen aus [Nachmessungen von paketda.de](https://www.paketda.de/packstation/fachgroessen.html) und sind Richtwerte.
 
 - **Stationsempfehlung** berücksichtigt die Fachzuordnung, den Zugang laut Wochenplan, die Reserve in den gesuchten Größen und das Alter der DHL-Messung.
 - **Aufteilung auf zwei Stationen** zeigt pro Stopp, welche Pakete du dort abgeben kannst, wenn keine einzelne berücksichtigte Station den gesamten Bedarf deckt. Die Fachzahlen gelten für den letzten gemeldeten Stand.

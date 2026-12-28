@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0
+
+First 1.0 release. Stations, entity IDs, dashboard cards and package alarms carry over from 0.8.0.
+
+- Includes everything from the 0.8.1 betas below: the parcel size check, fresh counts when leaving home, messages with a repeat button for searches without a match, the `dhl_packstation_alarm` event, station selection in the action editor, diagnostics and public holidays.
+- DeinFach lockers were checked against DHL's location finder on 2026-12-29: they are still reported as DeinFach with live counts.
+
+**Behavior changes since 0.8.0.** Searches that end without a match now send a message. Searches limited to access hours wait on nationwide public holidays at stations without 24/7 access.
+
+## 0.8.1b2
+
+Beta for testing.
+
+- Add "Will my parcel fit?": enter length, width and height to get the compartment size. It is part of the package alarm and the card's own package input, where the result can be added as a parcel, and an optional section of the single-station card (`show_size_check`) that shows the free compartments. S to L use guide values from third-party measurements, XL DHL's maximum of 75 × 60 × 40 cm.
+
 ## 0.8.1b1
 
 Beta for testing.

@@ -48,7 +48,7 @@ Open **DHL Packstation** with the button or find it under **Settings → Marketp
 
 Enter the station's postal code and number. Leave the station number empty to search for nearby Packstations, Poststations and DeinFach lockers. You can filter by station type or display availability and see the operating mode when DHL reports it. Stations already set up are hidden from the results. Setup uses the public DHL location finder and requires no DHL account or developer key.
 
-To upgrade from a beta or older release, select **0.8.0** in the version picker if needed, restart Home Assistant and reload the dashboard. Existing station entries, entity IDs and card settings carry over.
+To upgrade from a beta or older release, select **1.0.0** in the version picker if needed, restart Home Assistant and reload the dashboard. Existing station entries, entity IDs and card settings carry over.
 
 ### Manual ZIP installation
 
@@ -114,6 +114,8 @@ The card picker also includes **DHL Packstation · Kompakte Stationen** for a co
 | ![Compact list of three stations with one set of station details expanded](docs/images/compact-dark.png) | ![Drop-off tile showing available compartments and the package fit result](docs/images/delivery-tile-dark.png) |
 
 In the multi-station card editor, use **Features** to enable the **recommended station**, **best drop-off times** and **two-station split** independently. The single-station card also offers the **weekly heatmap** toggle. The new views are off by default. When the package alarm is hidden, enter your packages directly on the card.
+
+Open **Will my parcel fit?** and enter length, width and height to get the compartment size. It is part of the package alarm and the card's package input, where you can add the result as a parcel. On the single-station card, enable it under **Features** (`show_size_check`) to also see the free compartments. DHL only publishes the maximum of 75 × 60 × 40 cm. The limits for S (7.5 cm high), M (17 cm) and L (37 cm), each up to 60 × 43 cm, are guide values from [paketda.de's measurements](https://www.paketda.de/packstation/fachgroessen.html).
 
 - The station recommendation considers fit, scheduled access, remaining compartments in the requested sizes and the age of the DHL data.
 - The two-station plan shows which packages to drop off at each stop when none of the considered stations can fit them all. Availability is based on the last reported counts.
