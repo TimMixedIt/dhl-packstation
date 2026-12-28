@@ -48,7 +48,7 @@ Open **DHL Packstation** with the button or find it under **Settings → Marketp
 
 Enter the station's postal code and number. Leave the station number empty to search for nearby Packstations, Poststations and DeinFach lockers. You can filter by station type or display availability and see the operating mode when DHL reports it. Stations already set up are hidden from the results. Setup uses the public DHL location finder and requires no DHL account or developer key.
 
-To upgrade from a beta or older release, select **0.8.0** in the version picker if needed, restart Home Assistant and reload the dashboard. Existing station entries, entity IDs and card settings carry over.
+To upgrade from a beta or older release, select **0.8.1** in the version picker if needed, restart Home Assistant and reload the dashboard. Existing station entries, entity IDs and card settings carry over.
 
 ### Manual ZIP installation
 
@@ -133,7 +133,9 @@ The comparison ranks selected stations with fitting compartments and scheduled a
 
 Use **New search** to run another search while one is already waiting. Each search can have its own station selection, package sizes, recipient, and deadline. Switch between searches to check or stop them individually. Matched and expired searches stay in the list until you choose **Dismiss**. The shared list is visible to Home Assistant administrators.
 
-Set **Start search** to **When leaving home** and choose a tracked person. The alarm checks on their next transition from home to another known location state. It can keep searching for up to 30 minutes afterwards, subject to the selected expiry. It only sends a notification if it finds a match.
+Set **Start search** to **When leaving home** and choose a tracked person. The alarm checks on their next transition from home to another known location state. It can keep searching for up to 30 minutes afterwards, subject to the selected expiry. Leaving home requests current counts from DHL.
+
+A search that ends without a match sends a message. In the Home Assistant app, **Search again** repeats the same search right away, for the same 1 or 4 hours or otherwise for 1 hour. Stopping a search yourself sends nothing.
 
 Automations can use `dhl_packstation.start_alarm` and `dhl_packstation.stop_alarm`. Use a separate `alarm_id` for each simultaneous search and pass the same ID when stopping it. Existing actions without an `alarm_id` continue to control the default search. To wait for departure, pass a `person.*` entity in `departure_person` and optionally set `continue_after_departure`. Optionally pass a `navigation` list using `apple`, `google` and `osm`. Omitting the list keeps Apple Maps and Google Maps.
 

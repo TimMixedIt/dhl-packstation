@@ -18,7 +18,7 @@ Die Integration ist ein unabhängiges Community-Projekt.
 
 Voraussetzung ist **Home Assistant 2026.10.4 oder neuer**. Für eine selbst verwaltete Core-Installation brauchst du Python ab 3.14.2. Home Assistant muss `www.dhl.de` per HTTPS erreichen können. Die Einrichtung nutzt den öffentlichen DHL-Standortfinder. Ein DHL-Konto oder Entwicklerschlüssel ist dafür entbehrlich.
 
-Zum Update von einer Beta oder einer älteren Version wählst du bei Bedarf **0.8.0** in der Versionsauswahl. Nach dem Update Home Assistant neu starten und das Dashboard neu laden. Die Integration übernimmt vorhandene Stationen, Entitäts-IDs und Karteneinstellungen.
+Zum Update von einer Beta oder einer älteren Version wählst du bei Bedarf **0.8.1** in der Versionsauswahl. Nach dem Update Home Assistant neu starten und das Dashboard neu laden. Die Integration übernimmt vorhandene Stationen, Entitäts-IDs und Karteneinstellungen.
 
 Für die manuelle Installation entpackst du das Installations-ZIP des Releases und kopierst `custom_components/dhl_packstation` in den Home-Assistant-Konfigurationsordner. Die Datei `manifest.json` muss direkt in `custom_components/dhl_packstation` liegen. Danach folgst du ab Schritt 2 der Einrichtung. [Ausführliche Installationsanleitung](docs/INSTALLATION_DE.md)
 
@@ -102,7 +102,9 @@ Im Karteneditor markierst du deine **Favoriten**. Der Stern in der Kartenübersi
 
 Über **Neue Suche** startest du eine weitere Suche, während die erste läuft. Jede Suche hat eigene Stationen, Paketgrößen, Empfänger und optional ein eigenes Ablaufdatum. Im Paketalarm kannst du zwischen den Suchen wechseln und sie einzeln stoppen. Treffer und abgelaufene Suchen bleiben sichtbar, bis du **Eintrag ausblenden** wählst. Die gemeinsamen Suchen werden Home-Assistant-Administratoren angezeigt.
 
-Unter **Suche starten** kannst du **Beim Verlassen von Zuhause** und eine Person wählen, deren Anwesenheit Home Assistant erfasst. Der Alarm prüft beim nächsten Wechsel von „Zuhause“ zu einem anderen bekannten Aufenthaltszustand. Optional wartet er danach bis zu 30 Minuten auf einen Treffer, sofern die gewählte Ablauffrist nicht früher endet. Ohne passende Station bleibt die Benachrichtigung aus.
+Unter **Suche starten** kannst du **Beim Verlassen von Zuhause** und eine Person wählen, deren Anwesenheit Home Assistant erfasst. Der Alarm prüft beim nächsten Wechsel von „Zuhause“ zu einem anderen bekannten Aufenthaltszustand. Optional wartet er danach bis zu 30 Minuten auf einen Treffer, sofern die gewählte Ablauffrist nicht früher endet. Beim Verlassen wird der Stand neu bei DHL abgefragt.
+
+Endet eine Suche ohne Treffer, bekommst du eine Meldung. In der Home-Assistant-App wiederholt **Erneut suchen** dieselbe Suche sofort: für dieselbe Dauer von 1 oder 4 Stunden, sonst für 1 Stunde. Wenn du eine Suche selbst stoppst, kommt keine Meldung.
 
 Automationen können den Paketalarm mit `dhl_packstation.start_alarm` und `dhl_packstation.stop_alarm` steuern. Verwende für parallele Suchen eine eigene `alarm_id` je Suche und dieselbe ID beim Stoppen. Ohne `alarm_id` steuern bestehende Automationen weiterhin die Standardsuche. Für einen Alarm beim Verlassen gibst du optional `departure_person` mit einer `person.*`-Entität und `continue_after_departure` an. Mit `navigation` kannst du eine Liste aus `apple`, `google` und `osm` übergeben. Ohne Angabe verwendet die Aktion Apple Karten und Google Maps. [Vorschau der Paketsuche mit Beispieldaten](docs/images/package-trip.png)
 

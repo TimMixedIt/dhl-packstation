@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import re
+import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -19,6 +20,7 @@ from homeassistant.helpers.dispatcher import (
 )
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -39,6 +41,11 @@ from .trip import STATION_TIMEZONE, allocate, compartment_summary, scheduled_acc
 
 SIGNAL_ALARM_UPDATED = f"{DOMAIN}_alarm_updated"
 DEFAULT_ALARM = "default"
+RETRY_ACTION = "DHL_PACKSTATION_RETRY_"
+MOBILE_ACTION_EVENT = "mobile_app_notification_action"
+# Older searches end quietly, for example after a long Home Assistant outage.
+ENDED_NOTICE_LIMIT = timedelta(hours=12)
+RETRY_LIMIT = timedelta(hours=24)
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -190,6 +197,7 @@ class PackstationActivity:
         self._package_windows: dict[str, tuple[date, list[dict]]] = {}
         self.alarms: dict[str, dict] = {}
         self.templates: dict[str, dict[str, dict]] = {}
+        self.retries: dict[str, dict] = {}
         self._lock = asyncio.Lock()
         self._departure = DepartureListener(hass, self._queue_departure)
         self._cancel_deadline: Callable[[], None] | None = None
@@ -204,6 +212,8 @@ class PackstationActivity:
         if alarm := data.get("alarm"):
             self.alarms[DEFAULT_ALARM] = alarm
         self.templates = data.get("templates", {})
+        self.retries = data.get("retries", {})
+        self.hass.bus.async_listen(MOBILE_ACTION_EVENT, self._async_retry)
         self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._cancel_expiry)
         self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._departure.stop)
         self._sync_departure()
@@ -249,6 +259,7 @@ class PackstationActivity:
                 if identifier != DEFAULT_ALARM
             },
             "templates": self.templates,
+            "retries": self.retries,
         }
 
     @property
@@ -378,20 +389,25 @@ class PackstationActivity:
             return list(user.values())
 
     async def _async_start(self, call: ServiceCall) -> None:
-        identifier = call.data["alarm_id"]
+        await self._async_start_search(call.data)
+
+    async def _async_start_search(self, fields: dict) -> None:
+        identifier = fields["alarm_id"]
         match = None
         async with self._lock:
-            request, configured = self._request_data(call.data)
+            request, configured = self._request_data(fields)
             await self._async_expire_if_due()
             if self.alarms.get(identifier, {}).get("status") == "waiting":
                 raise HomeAssistantError("Stop the current package alarm first")
             now = dt_util.utcnow()
-            deadline = _deadline(call.data["expires"], now)
+            deadline = _deadline(fields["expires"], now)
             alarm = {"status": "waiting", **request}
-            if title := call.data["title"]:
+            if title := fields["title"]:
                 alarm["title"] = title
-            if "navigation" in call.data:
-                alarm["navigation"] = list(dict.fromkeys(call.data["navigation"]))
+            if "navigation" in fields:
+                alarm["navigation"] = list(dict.fromkeys(fields["navigation"]))
+            if fields["expires"] in ("1h", "4h"):
+                alarm["duration"] = fields["expires"]
             if deadline:
                 alarm["expires_at"] = deadline.isoformat()
             self.alarms.pop(identifier, None)
@@ -434,46 +450,75 @@ class PackstationActivity:
     def _queue_departure(self, person: str) -> None:
         self.hass.async_create_task(self._async_departure(person))
 
+    def _awaiting_departure(self, alarm: dict, person: str) -> bool:
+        return bool(
+            alarm.get("status") == "waiting"
+            and alarm.get("departure_pending")
+            and alarm.get("departure_person") == person
+        )
+
+    async def _async_latest_data(
+        self, stations: set[str]
+    ) -> dict[str, tuple[PackstationData, timedelta]]:
+        """Request current counts for the stations of a triggered search."""
+        coordinators = {
+            entry.data[CONF_PRIMARY_KEY]: entry.runtime_data
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+            if entry.data[CONF_PRIMARY_KEY] in stations
+            and getattr(entry, "runtime_data", None) is not None
+        }
+        results = await asyncio.gather(
+            *(item.async_refresh_for_search() for item in coordinators.values())
+        )
+        return {
+            station: (data, coordinator.max_age)
+            for (station, coordinator), data in zip(
+                coordinators.items(), results, strict=True
+            )
+            if data is not None
+        }
+
     async def _async_departure(self, person: str) -> None:
-        """Claim each armed search once, then evaluate its cached fresh data."""
+        """Claim each armed search once, then evaluate current data."""
+        armed = {
+            identifier: alarm
+            for identifier, alarm in self.alarms.items()
+            if self._awaiting_departure(alarm, person)
+        }
+        if not armed:
+            return
+        left = dt_util.utcnow()
+        # Refreshing records observations, which needs the lock. Fetch before it.
+        latest = await self._async_latest_data(
+            {station for alarm in armed.values() for station in alarm["stations"]}
+        )
         matches = []
         async with self._lock:
             await self._async_expire_if_due()
             now = dt_util.utcnow()
             changed = False
-            configured = {
-                entry.data[CONF_PRIMARY_KEY]: entry
-                for entry in self.hass.config_entries.async_entries(DOMAIN)
-            }
-            for identifier, alarm in list(self.alarms.items()):
-                if (
-                    alarm.get("status") != "waiting"
-                    or not alarm.get("departure_pending")
-                    or alarm.get("departure_person") != person
+            for identifier, alarm in armed.items():
+                # The search may have been stopped or replaced while fetching.
+                if self.alarms.get(identifier) is not alarm or not (
+                    self._awaiting_departure(alarm, person)
                 ):
                     continue
                 alarm.pop("departure_pending", None)
                 changed = True
                 deadline = self._alarm_deadline(alarm)
                 end = (
-                    departure_deadline(now)
+                    departure_deadline(left)
                     if alarm.get("continue_after_departure")
-                    else now
+                    else left
                 )
                 if deadline is not None:
                     end = min(end, deadline)
                 candidates = []
                 for index, station_id in enumerate(alarm["stations"]):
-                    entry = configured.get(station_id)
-                    coordinator = getattr(entry, "runtime_data", None)
-                    if coordinator is None or not coordinator.last_update_success:
+                    if station_id not in latest:
                         continue
-                    data = coordinator.data
-                    if (
-                        data is None
-                        or data.is_out_of_operation
-                        or not data.is_fresh(now, coordinator.max_age)
-                    ):
+                    data, max_age = latest[station_id]
+                    if data.is_out_of_operation or not data.is_fresh(now, max_age):
                         continue
                     assignments, missing = allocate(
                         alarm["sizes"],
@@ -526,6 +571,7 @@ class PackstationActivity:
                 alarm["expires_at"] = end.isoformat()
                 if self.alarms.get(identifier) is alarm and end <= now:
                     alarm["status"] = "expired"
+                    self._queue_ended(identifier, alarm, departed=True)
             if changed:
                 await self._async_save_alarm()
         if matches:
@@ -564,7 +610,7 @@ class PackstationActivity:
             if not await self._async_expire_if_due():
                 self._schedule_deadline()
 
-    async def _async_expire_if_due(self) -> bool:
+    async def _async_expire_if_due(self, quiet: str | None = None) -> bool:
         now = dt_util.utcnow()
         expired = [
             identifier
@@ -573,6 +619,9 @@ class PackstationActivity:
         ]
         for identifier in expired:
             alarm = self.alarms.pop(identifier)
+            ended = dt_util.parse_datetime(alarm["expires_at"])
+            if identifier != quiet and now - ended <= ENDED_NOTICE_LIMIT:
+                self._queue_ended(identifier, alarm)
             self.alarms[identifier] = (
                 {"status": "expired"}
                 if identifier == DEFAULT_ALARM
@@ -764,5 +813,140 @@ class PackstationActivity:
             async with self._lock:
                 if self.alarms.get(match.id) is match.matched:
                     self.alarms[match.id] = request
-                    if not await self._async_expire_if_due():
+                    # A match existed, so do not report an unsuccessful search.
+                    if not await self._async_expire_if_due(quiet=match.id):
                         await self._async_save_alarm()
+
+    @callback
+    def _queue_ended(
+        self, identifier: str, alarm: dict, *, departed: bool = False
+    ) -> None:
+        """Report a search that ended without a match and offer to repeat it."""
+        notifier = alarm["notifier"]
+        german = self.hass.config.language.startswith("de")
+        title = "Paketsuche beendet" if german else "Package search ended"
+        if name := alarm.get("title"):
+            title = f"{title} · {name}"
+        if departed:
+            reason = (
+                "Beim Losfahren meldete keine ausgewählte Station passende freie Fächer."
+                if german
+                else "No selected station reported matching compartments when you left."
+            )
+        elif alarm.get("departure_pending"):
+            reason = (
+                "Die Suche ist abgelaufen, bevor eine Abfahrt erkannt wurde."
+                if german
+                else "The search expired before a departure was detected."
+            )
+        else:
+            reason = (
+                "Bis zum Ende der Suche gab es keinen Treffer."
+                if german
+                else "The search ended without a match."
+            )
+        packages = " · ".join(
+            f"{alarm['sizes'][size]}× {size.upper()}"
+            for size in COMPARTMENTS
+            if alarm["sizes"].get(size)
+        )
+        message = f"{reason}\n{'Gesucht' if german else 'Requested'}: {packages}"
+        payload: dict = {"title": title, "message": message}
+        if notifier == "none":
+            payload["message"] += (
+                "\nAuf der Karte kannst du eine neue Suche starten."
+                if german
+                else "\nYou can start a new search on the card."
+            )
+        else:
+            self._prune_retries()
+            token = secrets.token_hex(16)
+            self.retries[token] = {
+                "alarm_id": identifier,
+                "created": dt_util.utcnow().isoformat(),
+                "request": {
+                    key: alarm[key]
+                    for key in (
+                        "sizes",
+                        "stations",
+                        "notifier",
+                        "allow_larger",
+                        "require_access",
+                        "title",
+                        "navigation",
+                        "duration",
+                    )
+                    if key in alarm
+                },
+            }
+            hours = alarm.get("duration", "1h")[0]
+            payload["data"] = {
+                "actions": [
+                    {
+                        "action": f"{RETRY_ACTION}{token}",
+                        "title": f"Erneut suchen ({hours} Std.)"
+                        if german
+                        else f"Search again ({hours} h)",
+                    }
+                ]
+            }
+
+        async def send(_hass: HomeAssistant) -> None:
+            try:
+                await self.hass.services.async_call(
+                    "persistent_notification" if notifier == "none" else "notify",
+                    "create" if notifier == "none" else notifier,
+                    payload,
+                    blocking=True,
+                )
+            except Exception as err:
+                _LOGGER.warning(
+                    "Could not report an ended package search (%s)", type(err).__name__
+                )
+
+        # Searches can expire during startup, before notify actions exist.
+        async_at_started(self.hass, send)
+
+    @callback
+    def _prune_retries(self) -> None:
+        cutoff = dt_util.utcnow() - RETRY_LIMIT
+        self.retries = {
+            token: retry
+            for token, retry in self.retries.items()
+            if dt_util.parse_datetime(retry["created"]) > cutoff
+        }
+
+    async def _async_retry(self, event: Event) -> None:
+        """Repeat an ended search when its notification button is tapped."""
+        action = event.data.get("action")
+        if not isinstance(action, str) or not action.startswith(RETRY_ACTION):
+            return
+        async with self._lock:
+            self._prune_retries()
+            retry = self.retries.pop(action.removeprefix(RETRY_ACTION), None)
+            if retry is None:
+                return
+            await self.store.async_save(self._snapshot())
+        request = retry["request"]
+        configured = {
+            entry.data[CONF_PRIMARY_KEY]
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+        }
+        stations = [item for item in request["stations"] if item in configured]
+        await self._async_latest_data(set(stations))
+        fields = {
+            **request["sizes"],
+            "stations": stations,
+            "notifier": request["notifier"],
+            "allow_larger": request.get("allow_larger", False),
+            "require_access": request.get("require_access", False),
+            "expires": request.get("duration", "1h"),
+            "alarm_id": retry["alarm_id"],
+            "title": request.get("title", ""),
+        }
+        if "navigation" in request:
+            fields["navigation"] = request["navigation"]
+        try:
+            await self._async_start_search(fields)
+        except HomeAssistantError as err:
+            _LOGGER.warning("Could not repeat a package search: %s", err)

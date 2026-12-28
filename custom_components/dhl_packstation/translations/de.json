@@ -141,6 +141,14 @@
           "name": "Nur während der Zugangszeit melden",
           "description": "Auf ein Zeitfenster laut DHL-Wochenplan warten."
         },
+        "departure_person": {
+          "name": "Beim Verlassen von Zuhause",
+          "description": "Person, bei deren Aufbruch die Stationen geprüft werden. Leer lassen, um sofort zu suchen."
+        },
+        "continue_after_departure": {
+          "name": "Nach dem Losfahren weitersuchen",
+          "description": "Ohne Treffer beim Verlassen noch bis zu 30 Minuten weitersuchen."
+        },
         "notifier": {
           "name": "Benachrichtigungskanal",
           "description": "Name der mobile_app-Aktion ohne notify. Leer lassen für eine Home-Assistant-Meldung."

@@ -354,7 +354,11 @@ async def test_restore_cannot_notify_after_deadline(hass, entry, mock_dhl, freez
     restored = PackstationActivity(hass)
     await restored.async_setup()
     assert restored.alarm_state == {"status": "expired"}
-    notify.assert_not_called()
+    await hass.async_block_till_done()
+    # The end of the search is reported, but never a match.
+    assert [call.args[0].data["title"] for call in notify.call_args_list] == [
+        "Package search ended"
+    ]
     with pytest.raises(HomeAssistantError, match="remaining time"):
         await hass.services.async_call(
             DOMAIN,

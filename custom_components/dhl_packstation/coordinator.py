@@ -3,6 +3,7 @@
 import logging
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from time import monotonic
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -50,11 +51,20 @@ class PackstationCoordinator(DataUpdateCoordinator[PackstationData]):
             minutes=entry.options.get(CONF_MAX_AGE, DEFAULT_MAX_AGE)
         )
         self._cancel_expiry: Callable[[], None] | None = None
+        self._paused_until = 0.0
 
     @property
     def data_is_fresh(self) -> bool:
         """Check the source observation, not the time of our last request."""
         return self.data.is_fresh(dt_util.utcnow(), self.max_age)
+
+    async def async_refresh_for_search(self) -> PackstationData | None:
+        """Ask DHL now, falling back to the last successful response."""
+        cached = self.data if self.last_update_success else None
+        # A requested pause applies to searches too.
+        if monotonic() >= self._paused_until:
+            await self.async_refresh()
+        return self.data if self.last_update_success else cached
 
     @callback
     def async_cancel_expiry(self) -> None:
@@ -78,6 +88,7 @@ class PackstationCoordinator(DataUpdateCoordinator[PackstationData]):
                 self.entry.data[CONF_STATION_NUMBER],
             )
         except RateLimited as err:
+            self._paused_until = monotonic() + err.retry_after
             raise UpdateFailed("DHL rate limit", retry_after=err.retry_after) from err
         except PackstationError as err:
             raise UpdateFailed(str(err)) from err

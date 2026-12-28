@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- A departure alarm now asks DHL for current counts when the person leaves home, and uses the last successful answer if that request fails. A pause requested by DHL still applies.
+- A package search that ends without a match now sends a message, including searches with a deadline that were started by automations. Mobile app messages have a button that repeats the search, for the same 1 or 4 hours or otherwise for 1 hour. Stopping a search stays silent.
+- Name and describe the departure fields of the `start_alarm` action in German and English.
+
 ## 0.8.0
 
 - Add optional station recommendations, comparisons for a two-stop drop-off, a weekly heatmap, and historical drop-off windows for the full package request.
